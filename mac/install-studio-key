@@ -1,0 +1,40 @@
+#!/bin/zsh
+# Install a local Keychain companion. Does not invoke the clipboard or change client profiles.
+set -euo pipefail
+umask 077
+export PATH=/usr/bin:/bin:/usr/sbin:/sbin
+case "${1:-}" in
+  --prepare|--verify|--install) ;;
+  *) print -u2 "使用 install-studio-key --prepare、--install 或 --verify"; exit 2 ;;
+esac
+config="${0:A:h:h}/deploy_config.py"
+/usr/bin/python3 -IBS "$config" origin >/dev/null
+if [[ "$1" != "--prepare" ]]; then
+  host=$(/usr/bin/python3 -IBS "$config" host)
+  prefix=$(/usr/bin/python3 -IBS "$config" remote)
+fi
+base="$HOME/Library/Application Support/Recall Beta Bridge"
+bin="$base/StudioSetup-beta1"
+mkdir -p -m 700 "$base"
+[[ ! -L "$base" && -O "$base" && "$(/usr/bin/stat -f '%Lp' "$base")" == 700 ]] || exit 1
+if [[ ! -e "$bin" && "$1" != "--verify" ]]; then
+  src="${0:A:h}/StudioLogin.swift"
+  cache="${RECALL_BUILD_CACHE:-$HOME/Library/Caches/Recall Beta}/studio-keychain"
+  mkdir -p -m 700 "$cache"/{modules,build}
+  export TMPDIR="$cache/build"
+  export CLANG_MODULE_CACHE_PATH="$cache/modules"
+  stage=$(mktemp -d "$cache/build/swift.XXXXXXXX")
+  trap 'rm -f -- "$stage/StudioLogin" && rmdir -- "$stage"' EXIT
+  /usr/bin/xcrun swiftc -parse-as-library -O -module-cache-path "$cache/modules" -o "$stage/StudioLogin" "$src"
+  /usr/bin/install -m 700 "$stage/StudioLogin" "$bin"
+fi
+[[ -f "$bin" && -x "$bin" && ! -L "$bin" && -O "$bin" && "$(/usr/bin/stat -f '%Lp' "$bin")" == 700 ]] || exit 1
+/usr/bin/codesign --verify "$bin"
+if [[ "$1" == "--prepare" ]]; then
+  "$bin" --self-test
+  exit 0
+fi
+action=--verify
+if [[ "$1" == "--install" ]]; then action=--provision; fi
+/usr/bin/ssh -T -S none -o BatchMode=yes -o StrictHostKeyChecking=yes -o ConnectTimeout=8 "$host" \
+  "${prefix}exec ./runtime/bin/python -EsB ./current/web_access.py --native-pipe" </dev/null | "$bin" "$action"

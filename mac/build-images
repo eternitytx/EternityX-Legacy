@@ -1,0 +1,26 @@
+#!/bin/zsh
+# Build only from this release. The service resolves the same source digest.
+set -eu
+umask 077
+src="${0:A:h}/Vision.swift"
+export RECALL_PROFILE="${RECALL_PROFILE-$HOME/Library/Application Support/Recall Beta}"
+[[ "$RECALL_PROFILE" = /* && "$RECALL_PROFILE" != "/" ]] || exit 2
+root="$RECALL_PROFILE/Recall"
+test -d "$root/bin" && test -s "$src" || exit 1
+key=$(/usr/bin/shasum -a 256 "$src" | /usr/bin/cut -c1-16)
+out="$root/bin/image-$key"
+if [[ -f "$out" && -x "$out" && ! -L "$out" ]]; then
+  echo "已有本地图片工具 image-$key"
+  exit 0
+fi
+[[ ! -e "$out" && ! -L "$out" ]] || exit 1
+cache="${RECALL_BUILD_CACHE:-$HOME/Library/Caches/Recall Beta}/image-build"
+mkdir -p "$cache"
+export TMPDIR="$(/usr/bin/mktemp -d "$cache/$key.XXXXXXXX")"
+export CLANG_MODULE_CACHE_PATH="$cache/modules"
+/usr/bin/xcrun swiftc -O -module-cache-path "$cache/modules" "$src" -o "$TMPDIR/image"
+chmod 700 "$TMPDIR/image"
+test "$key" = "$(/usr/bin/shasum -a 256 "$src" | /usr/bin/cut -c1-16)"
+mv -n "$TMPDIR/image" "$out"
+test -x "$out" && test ! -L "$out"
+echo "已安装本地图片工具 image-$key"

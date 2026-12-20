@@ -1,0 +1,31 @@
+#!/bin/bash
+set -euo pipefail
+umask 077
+origin=$1
+out=$2
+RECALL_STUDIO_ORIGIN="$origin" /usr/bin/python3 -IBS "$(dirname "$0")/../deploy_config.py" origin >/dev/null
+app="$out/Recall Login.app"
+test ! -e "$app"
+mkdir -p "$app/Contents/MacOS" "$out/modules" "$out/tmp"
+export TMPDIR="$out/tmp"
+cat >"$app/Contents/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>RecallLogin</string>
+<key>CFBundleIdentifier</key><string>org.recallstudio.chatgpt-login</string>
+<key>CFBundleName</key><string>Recall Login</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>0.9.0</string>
+<key>RecallOrigin</key><string>$origin</string>
+<key>LSUIElement</key><true/>
+<key>CFBundleURLTypes</key><array><dict><key>CFBundleURLSchemes</key><array><string>recall-chatgpt</string></array></dict></array>
+</dict></plist>
+PLIST
+for cpu in arm64 x86_64; do
+  xcrun swiftc -target "$cpu-apple-macos13.0" -parse-as-library -O -module-cache-path "$out/modules" -o "$out/$cpu" "$(dirname "$0")/ChatGPTLogin.swift"
+done
+lipo -create "$out/arm64" "$out/x86_64" -output "$app/Contents/MacOS/RecallLogin"
+codesign -s - --force "$app"
+codesign --verify --strict --deep "$app"
+ditto -c -k --keepParent "$app" "$out/RecallLogin.zip"

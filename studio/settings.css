@@ -1,0 +1,261 @@
+.ws-content.ws-settings {
+  max-width: 1024px;
+}
+.ws-settings .ws-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 18px;
+  margin-bottom: 16px;
+}
+.ws-settings .ws-title span {
+  color: var(--sub);
+  font-size: 14px;
+}
+.ws-content.ws-settings {
+  max-width:1160px; display:grid; grid-template-columns:162px minmax(0,1fr);
+  column-gap:clamp(18px,3vw,40px); align-items:start;
+}
+.ws-settings .ws-title {grid-column:1/-1; border-bottom:1px solid var(--line); padding-bottom:20px; margin-bottom:22px}
+#settingsBody, .ws-settings > .err {grid-column:2; min-width:0}
+#settingsNav {
+  display:grid; align-content:start; gap:3px; position:sticky; top:16px;
+  padding-right:14px; border-right:1px solid var(--line); max-height:calc(100dvh - 100px); overflow:auto;
+}
+#settingsNav button {
+  display:flex; justify-content:flex-start; align-items:center; gap:10px;
+  padding:0 12px; font-size:14px; font-weight:500; color:var(--sub);
+  min-height:39px; border:none; background:transparent; border-radius:8px; white-space:nowrap;
+}
+#settingsNav button .ic { width:16px; height:16px; flex:none; }
+#settingsNav button[aria-current] {color:var(--accent);background:var(--tint);font-weight:620}
+#settingsNav button:hover {color:var(--text);background:var(--soft)}
+#settingsNav button:focus-visible { outline:2px solid var(--accent); outline-offset:-2px }
+#settingsNav button:nth-child(6) {margin-top:12px}
+#settingsBody .model-settings {padding-top:0;border-top:0}
+#agentConsole .settings-row > header {
+  display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;
+  gap:6px 12px;margin:8px 0 18px;
+}
+#agentConsole .settings-row > header h2,#settingsSota h2 {font-size:17px;margin:0}
+#agentConsole .settings-editor {min-width:0}
+#agentConsole :is(#settingsRates,#au-daily-access,#au-deep-lookup) h3 {font-size:14px;margin:14px 0 8px}
+.mg-auth button,.mg-auth small {margin-block:8px}
+.mg-auth small {display:block;color:var(--sub)}
+@media(max-width:800px) {
+  .ws-content.ws-settings {display:block}
+  #settingsNav {position:static;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 20px;
+    padding:0 0 14px;border-right:none;border-bottom:1px solid var(--line);max-height:none;overflow:visible}
+  #settingsNav button {justify-content:center;font-size:13px;min-height:40px;padding:0 3px}
+  #settingsNav button:nth-child(6) {margin:0}
+  .ws-settings .ws-title {padding-bottom:0;border:0;margin-bottom:16px}
+}
+@media(max-width:540px) { #settingsNav button .ic {display:none} }
+.settings-line, .settings-apply {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+.settings-line {
+  width: 100%;
+  padding-block: 16px;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  text-align: left;
+}
+.settings-line > :first-child { min-width: 0; }
+.settings-line strong {
+  display: block;
+  font-size: 16px;
+  font-weight: 580;
+}
+.settings-line small, .settings-apply small {
+  display: block;
+  font-size: 13px;
+}
+#settingsPrivacy .settings-line { padding: 14px 0; }
+#settingsPrivacy .settings-line .ic { color: var(--sub); }
+#settingsPrivacy .settings-line:hover .ic { color: var(--accent); }
+#settingsAccount > button, .settings-line button {
+  min-height: 40px;
+  flex: none;
+}
+#settingsAccount > button { margin-top: 16px; }
+#settingsAccount #settings {
+  max-width: 560px;
+  padding: 24px 0;
+}
+#settings legend { font-size: 15px; }
+#settings .options span { min-height: 38px; }
+.settings-apply button { min-height: 38px; flex: none; }
+.settings-fold {
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+.settings-fold > summary {
+  color: var(--text);
+  font-size: 16px;
+  font-weight: 580;
+  cursor: pointer;
+  padding-block: 6px;
+}
+.settings-fold > summary::marker { color: var(--sub); }
+.settings-fold[open] > summary { margin-bottom: 12px; }
+.settings-fold > summary:hover { color: var(--accent); }
+.settings-fold > summary:focus-visible { outline: 2px solid var(--accent); }
+
+/* One saved value per row. Independent editors stay in their own forms. */
+#agentConsole .au-settings > .settings-row {
+  min-width: 0;
+  padding: 0;
+}
+.settings-value {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+  color: var(--sub);
+  text-align: right;
+}
+.settings-editor { padding-bottom: 20px; }
+#agentConsole .settings-row .settings-editor > section { margin: 0; padding: 0; border: none; }
+#agentConsole .au-controls > .settings-global {
+  min-height: 78px;
+  background: var(--soft);
+  border-radius: 12px;
+  margin-bottom: 8px;
+  border: none;
+  padding: 16px 20px;
+}
+#agentConsole .settings-global .au-actions button {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+}
+#agentConsole .settings-global .au-actions button:hover {
+  color: var(--accent);
+  background: var(--tint);
+}
+@media(max-width:760px) {
+  #agentConsole .au-controls > .settings-global { padding: 14px; }
+  #agentConsole .settings-global .au-actions button { min-height: 42px; padding-inline: 9px; }
+}
+#agentConsole .settings-global h3 { font-size: 18px; }
+#agentConsole .settings-global h3 + small { margin-top: 4px; }
+#agentConsole .settings-editor .au-optimization {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+}
+#agentConsole :is(#ac-limits, #ac-schedule) {
+  display: grid;
+  grid-template-columns: minmax(0,1fr);
+  gap: 14px;
+}
+#agentConsole #ac-limits { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 16px; }
+#agentConsole #ac-limits > .ac-between { flex-wrap: wrap; justify-content: flex-end; }
+#agentConsole #ac-limits .ac-quota { flex: 1 1 160px; }
+#agentConsole #ac-limits [role=status] { margin-right: auto; padding-block: 0; }
+#agentConsole #ac-limits .ac-usage { padding: 16px; border: 1px solid var(--line); }
+#agentConsole .au-settings #ac-limits [type=submit],
+#agentConsole .au-settings #ac-schedule [type=submit] {
+  color: var(--panel);
+  background: var(--accent);
+}
+#agentConsole #settingsGrants .au-actions { margin-top: 8px; }
+.au-dialog .au-source-all { padding: 10px 0 4px; }
+.au-dialog .au-total { color: var(--sub); font-weight: 400; }
+#settingsAccount .local-models { border-top: 1px solid var(--line); padding-top: 14px; }
+#settingsAccount dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px 24px;
+  margin-block: 12px;
+}
+#settingsAccount dt { color: var(--sub); }
+#settingsAccount dd { margin: 0; }
+@media (max-width: 440px) {
+  .ws-settings .ws-title span { font-size: 13px; }
+  #settingsAccount .settings-line { flex-wrap: wrap; gap: 8px; }
+}
+@media (forced-colors: active) {
+  #settingsNav button[aria-current] { outline: 2px solid Highlight; }
+  #settings input:checked + span { border: 2px solid Highlight; padding-block: 6px; font-weight: 650; }
+}
+
+/* Use named actions across Studio instead of disclosure triangles. */
+details > summary { list-style: none; cursor: pointer; }
+details > summary::-webkit-details-marker { display: none; }
+details > summary::marker { content: ""; }
+details > summary::after {
+  content:"＋"; float:right; margin-inline-start:auto; padding-inline-start:10px; color:var(--accent);
+  font-weight:520; font-size:12px; white-space:nowrap;
+}
+details[open] > summary::after { content:"−"; }
+details > summary:focus-visible { outline:2px solid var(--accent); outline-offset:2px; }
+details > summary:has(> .ic:last-child)::after {content:none}
+/* Managed model roles */
+#agentConsole .role-picker {
+  display: grid;
+  grid-template-columns: minmax(155px, .78fr) minmax(0, 1.45fr) auto;
+  align-items: start;
+  gap: 12px 18px;
+  padding: 18px 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+#agentConsole .role-picker > div { min-width: 0; }
+#agentConsole .role-picker label { display: block; font-size: 15px; font-weight: 600; }
+#agentConsole .role-picker small { display:block; margin-top: 6px; overflow-wrap:anywhere; }
+#agentConsole .role-picker > small { grid-column: 1/-1; }
+#agentConsole .role-picker select, #modal .mg-editor select {
+  width: 100%; min-width: 0; max-width: 100%; min-height: 40px;
+  padding: 0 28px 0 10px; border: 1px solid var(--line); border-radius: 9px;
+  color: var(--text); background-color: var(--panel); font: inherit; text-overflow: ellipsis;
+}
+#agentConsole .role-picker button { min-height:40px; white-space:nowrap; }
+#agentConsole #settingsSota .settings-value { overflow-wrap:anywhere; }
+#agentConsole #settingsSota .dk-row { margin-top: 24px; }
+@media(max-width: 920px) {
+  #agentConsole .role-picker { grid-template-columns: minmax(0,1fr) auto; gap:10px; }
+  #agentConsole .role-picker > :first-child { grid-column: 1/-1; }
+}
+@media(max-width: 520px) {
+  #agentConsole .role-picker { grid-template-columns: minmax(0,1fr); }
+  #agentConsole .role-picker button { justify-self: start; }
+}
+
+#settingsAccount .local-models h3, #settingsSota h2 { font-size:16px; margin:0 0 14px; }
+#settingsAccount .local-models dd { overflow-wrap:anywhere; min-width:0; }
+#agentConsole .model-settings { padding-block:20px; min-width:0; }
+#settingsSota .mg-panel { display:grid; gap:9px; padding-bottom:14px; border-bottom:1px solid var(--line); }
+#settingsSota .mg-panel h2 { margin:0; }
+#settingsSota .mg-panel { border-bottom:0; }
+.mg-line, .mg-actions { display:flex; flex-wrap:wrap; align-items:center; gap:8px; min-width:0; }
+.mg-line { justify-content:space-between; font-size:14px; overflow-wrap:anywhere; }
+.mg-line > div { min-width:0; }
+#settingsSota .mg-panel [role=status]:empty { display:none; }
+#settingsSota .mg-panel [role=status], .mg-editor [role=status], .mg-editor a, .mg-panel a { color:var(--accent); font-size:13px; }
+.mg-editor, .mg-fields:not([hidden]), .mg-editor label { display:grid; gap:12px; min-width:0; font-size:14px; }
+.mg-editor { padding-top:14px; line-height:1.55; overflow-wrap:anywhere; }
+.mg-editor label { gap:5px; font-weight:550; }
+.mg-editor :is(input,select) { width:100%; min-width:0; min-height:40px; font-weight:400; }
+.mg-editor .mg-actions { justify-content:flex-end; padding-top:8px; }
+.mg-editor small, .mg-auth p { color:var(--sub); }
+.mg-auth {display:grid; gap:14px}
+.mg-auth p {margin:0}
+#mg-help small {margin:0}
+#settingsSota form[data-setting="sota_review"] {align-items:start}
+.mg-auth a { margin-left:10px; }
+@media(max-width:560px) {
+  .mg-actions { width:100%; }
+  .mg-actions button { flex:auto; }
+  #settingsSota .mg-actions button { padding-inline:8px; }
+}
+#settingsAdvanced .mg-part { border-bottom:1px solid var(--line); padding:16px 0; }
+#settingsAdvanced .mg-part > h3 { margin:0 0 8px; font-size:14px; }
+#modal .mg-editor button:not(.primary) {
+  padding:7px 12px; border:1px solid var(--line); border-radius:8px; background:var(--panel);
+}
+#modal .mg-editor button:not(.primary):hover { background:var(--tint); }
+#settingsSota .mg-line button { min-height:36px; }

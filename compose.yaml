@@ -1,0 +1,26 @@
+name: recall-beta
+services:
+  recall:
+    build: .
+    environment:
+      RECALL_PORT: "${RECALL_BETA_PORT:-19745}"
+      RECALL_FLASH_URL: "${RECALL_FLASH_URL:-}"
+      RECALL_FLASH_MODEL: "${RECALL_FLASH_MODEL:-}"
+      RECALL_ASTRA_URL: "${RECALL_ASTRA_URL:-}"
+      RECALL_ASTRA_MODEL: "${RECALL_ASTRA_MODEL:-}"
+      RECALL_REDACT_NAMES: "${RECALL_REDACT_NAMES:-}"
+      RECALL_OWNER: "${RECALL_OWNER:-}"
+      RECALL_PROJECT: "${RECALL_PROJECT:-}"
+    ports:
+      - "127.0.0.1:${RECALL_BETA_PORT:-19745}:${RECALL_BETA_PORT:-19745}"
+    volumes:
+      - recall-data:/data
+    init: true
+    read_only: true
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  recall-data:

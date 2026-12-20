@@ -1,0 +1,68 @@
+#!/bin/zsh
+set -euo pipefail
+umask 077
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin"
+base=$(/usr/bin/python3 -IBS "${0:A:h:h}/deploy_config.py" origin)
+domain="${base#https://}"
+domain="${domain%%:*}"
+print -r -- "检查 $base  ·  不读取剪贴板，不发送凭证"
+dir=$(mktemp -d "${TMPDIR:-/tmp}/recall-https.XXXXXXXX") || exit 1
+trap 'rm -f -- "$dir/result" && rmdir -- "$dir"' EXIT
+recall_https_probe() {
+  local uri="$1" expected="$2" code label="$1"
+  local -a options=()
+  if [[ "${3:-}" == "bare-host" ]]; then
+    options=(--http1.1 --header "Host: $domain")
+    label="$uri（Host 省略端口）"
+  elif [[ "$uri" == "/studio/status" ]]; then
+    options=(--header "X-Recall-Studio: 1")
+  fi
+  code=$(/usr/bin/curl -q --noproxy '*' --proto '=https' --connect-timeout 5 --max-time 12 \
+      "${options[@]}" -sS -o "$dir/result" -w '%{http_code}' "$base$uri") || {
+    print -r -- "连接失败，请检查域名解析、服务端口和证书。"
+    return 1
+  }
+  if [[ "$code" != "$expected" ]]; then
+    print -r -- "$label  返回 $code，预期为 $expected"
+    case "$code" in
+      404) print "域名还没接入 Recall，或路径被反代改写。" ;;
+      502|504) print "请检查 Recall 服务和反代上游的连通性。" ;;
+      403) print "请核对反代的实际出口地址与 服务器允许的网段。" ;;
+    esac
+    return 1
+  fi
+  if [[ "$uri" == '/health' ]]; then
+    [[ "$(tr -d '[:space:]' < "$dir/result")" == '{"status":"ok"}' ]] || { print "健康响应不匹配，暂时不要发送密钥。"; return 1; }
+  fi
+  print -r -- "$label  $code"
+}
+recall_https_probe / 200
+grep -q 'Recall Studio' "$dir/result" || { print "登录页不匹配"; exit 1; }
+recall_https_probe / 200 bare-host
+grep -q 'Recall Studio' "$dir/result" || { print "请检查代理传给 Recall 的域名和端口"; exit 1; }
+recall_https_probe /app.js 200
+recall_https_probe /app.css 200
+recall_https_probe /base.css 200
+recall_https_probe /agent.js 200
+recall_https_probe /agent.css 200
+recall_https_probe /learning.js 200
+recall_https_probe /learning.css 200
+recall_https_probe /desk.js 200
+recall_https_probe /desk.css 200
+recall_https_probe /images.js 200
+recall_https_probe /images.css 200
+recall_https_probe /control.js 200
+recall_https_probe /control.css 200
+recall_https_probe /studio/status 200
+case "$(tr -d '[:space:]' < "$dir/result")" in
+  '{"mode":"verify"}') print "等待本人首次设置管理口令。" ;;
+  '{"mode":"login"}') print "管理口令已设置，首次设置入口已关闭。" ;;
+  *) print "无法确认管理口令的状态。"; exit 1 ;;
+esac
+recall_https_probe /studio/state 401
+recall_https_probe /health 200
+recall_https_probe /v1/capabilities 401
+recall_https_probe /openapi.json 401
+recall_https_probe /mcp 401
+recall_https_probe /v1/studio/state 404
+print "登录页、证书、健康检查和匿名访问限制符合预期。此检查不验证有效密钥或外网可达性。"

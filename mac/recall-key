@@ -1,0 +1,9 @@
+#!/bin/zsh
+set -eu
+umask 077
+unset PYTHONHOME PYTHONPATH RECALL_ASSIST_URL RECALL_ASSIST_MODEL RECALL_ASSIST_KEY_FILE
+export RECALL_PROFILE="${RECALL_PROFILE-$HOME/Library/Application Support/Recall Beta}"
+[[ "$RECALL_PROFILE" = /* && "$RECALL_PROFILE" != "/" ]] || exit 2
+root="$RECALL_PROFILE/Recall"
+export RECALL_FILE_GUARD="$RECALL_PROFILE/.recall-keys/reject"
+exec "$root/runtime/bin/python" -EsB "$root/current/vault.py" "$@"

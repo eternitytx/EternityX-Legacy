@@ -1,0 +1,4 @@
+name: recall
+version: 0.1.0
+description: "Recall project memory provider. Profile-specific credentials, no transcript mirroring."
+hooks: []

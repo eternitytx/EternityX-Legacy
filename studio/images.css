@@ -1,0 +1,430 @@
+#images [hidden],
+#images .ph-drop {
+  display: none;
+}
+#images {
+  --pad: clamp(20px, 3vw, 40px);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  position: relative;
+}
+#images * {
+  min-width: 0;
+}
+#images :is(h2, h3, h4, p) {
+  margin: 0;
+}
+#images :is(.ph-top, h2, .ph-row, .ph-preview, #phSearch, #phSearch label, #phUpload, .ph-status) {
+  display: flex;
+  align-items: center;
+  flex-direction: row;
+  gap: 10px;
+}
+#images .ph-top {
+  padding: 18px var(--pad);
+  border-bottom: 1px solid var(--line);
+}
+#images h2 {
+  font-size: 21px;
+  flex: none;
+}
+#images h2 .ic {
+  color: var(--accent);
+  width: 23px;
+  height: 23px;
+}
+#images :is(small, .ph-meta, .ph-tags) {
+  font-size: 13px;
+  color: var(--sub);
+  font-weight: 400;
+}
+#images .ph-top small {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  flex: 1;
+}
+#images .ph-top button {
+  flex: none;
+}
+#images .ic {
+  width: 17px;
+  height: 17px;
+  flex: none;
+}
+#images button {
+  min-height: 38px;
+  padding: 8px 12px;
+  font-size: 14px;
+}
+#images button:not(.primary, [data-img], [data-cmd], [data-photo="zoom"]) {
+  color: var(--accent);
+}
+#images button:hover:not(.primary) {
+  background: var(--hover);
+}
+#images :is(#phSearch, #phStage, .ph-status) {
+  margin-inline: var(--pad);
+}
+#images #phSearch {
+  margin-top: 20px;
+  border: 1px solid var(--line);
+  border-radius: 15px;
+  padding: 6px;
+  background: var(--bg);
+}
+#images #phSearch:focus-within {
+  border-color: var(--accent);
+}
+#images #phSearch label {
+  flex: 1;
+  padding-left: 10px;
+  color: var(--sub);
+}
+#images #phSearch input {
+  height: 40px;
+  padding: 0;
+  border: none;
+  background: transparent;
+  box-shadow: none;
+  outline: none;
+  font-size: 16px;
+  flex: 1;
+}
+#images #phSearch .primary {
+  padding-inline: 22px;
+}
+#images #phSearch [data-photo="pick"] {
+  background: var(--tint);
+}
+#images .ph-row,
+#images .ph-status {
+  justify-content: space-between;
+}
+#images .ph-status {
+  font-size: 14px;
+  color: var(--accent);
+  padding-top: 10px;
+}
+#images .ph-status:has(span:empty):has(button[hidden]) {
+  padding-top: 0;
+}
+#images #phResults {
+  overflow: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  padding: 14px var(--pad) 40px;
+  outline: none;
+}
+#images h3 {
+  font-size: 18px;
+  letter-spacing: -0.02em;
+}
+#images h3 small {
+  margin-left: 6px;
+  font-variant-numeric: tabular-nums;
+}
+#images .ph-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 22px 18px;
+  padding-block: 18px;
+}
+#images button[data-img] {
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  align-items: stretch;
+  gap: 4px;
+  text-align: left;
+  color: var(--text);
+  white-space: normal;
+}
+#images .ph-thumb {
+  position: relative;
+  aspect-ratio: 4/3;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  background: var(--soft);
+  border-radius: 14px;
+  margin-bottom: 5px;
+}
+#images .ph-thumb img {
+  height: 100%;
+  width: 100%;
+  object-fit: cover;
+  position: absolute;
+}
+#images .ph-thumb span {
+  position: absolute;
+  bottom: 9px;
+  left: 9px;
+  padding: 3px 9px;
+  background: var(--panel);
+  border-radius: 20px;
+  font-size: 12px;
+}
+#images [data-img] :is(strong, small, .ph-tags) {
+  padding-inline: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#images [data-img] strong {
+  font-size: 15px;
+}
+#images .ph-tags {
+  font-size: 12px;
+  color: var(--accent);
+}
+#images .ph-empty {
+  display: grid;
+  justify-items: center;
+  gap: 14px;
+  text-align: center;
+  padding: 8vh 10%;
+  color: var(--sub);
+}
+#images .ph-empty > .ic {
+  width: 58px;
+  height: 58px;
+  stroke-width: 1.3;
+  color: var(--accent);
+}
+#images .ph-preview {
+  margin: 14px 0;
+  padding: 10px;
+  border-radius: 14px;
+  background: var(--soft);
+}
+#images .ph-preview div {
+  flex: 1;
+}
+#images .ph-preview small {
+  display: block;
+}
+#images .ph-preview img {
+  width: 84px;
+  height: 70px;
+  border-radius: 8px;
+  object-fit: contain;
+}
+#images #phUpload input {
+  flex: 1;
+}
+#images .ph-detail {
+  display: grid;
+  grid-template-columns: 1.5fr 1fr;
+  gap: 28px;
+  align-items: start;
+  margin-top: 14px;
+}
+#images .ph-original {
+  background: var(--soft);
+  border-radius: 15px;
+  overflow: auto;
+  max-height: min(60dvh, 560px);
+  position: sticky;
+  top: 0;
+}
+#images [data-photo="zoom"] {
+  padding: 0;
+  width: 100%;
+  cursor: zoom-in;
+  display: block;
+}
+#images .ph-original img {
+  width: 100%;
+  height: auto;
+  max-height: min(60dvh, 560px);
+  object-fit: contain;
+  display: block;
+}
+#images .ph-original.zoom img {
+  width: auto;
+  max-width: none;
+  max-height: none;
+}
+#images .ph-original.zoom button {
+  width: max-content;
+  cursor: zoom-out;
+}
+#images .ph-detail section {
+  display: grid;
+  gap: 10px;
+  font-size: 14px;
+}
+#images .ph-detail section > button {
+  justify-self: start;
+}
+#images .ph-detail h4 {
+  margin-top: 10px;
+}
+#images .ph-detail p {
+  white-space: pre-wrap;
+}
+#images .ph-labels {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+#images .ph-labels span,
+#phReview {
+  font-size: 12px;
+  border-radius: 12px;
+  background: var(--tint);
+  color: var(--accent);
+  padding: 3px 9px;
+}
+#images #phEdit,
+#images #phQuestion {
+  gap: 8px;
+}
+#images #phQuestion {
+  border-block: 1px solid var(--line);
+  padding: 14px 0;
+}
+#images #phQuestion input {
+  font-size: 16px;
+  width: 100%;
+}
+#images #phAnswer {
+  display: grid;
+  gap: 8px;
+  border-radius: 10px;
+  background: var(--tint);
+  padding: 12px;
+  overflow-wrap: anywhere;
+}
+#images #phEdit textarea {
+  font-size: 15px;
+  max-height: 28vh;
+}
+#images #phEdit button,
+#images #phQuestion button {
+  justify-self: end;
+  align-self: end;
+  background: var(--tint);
+}
+#images .ph-permission {
+  border-block: 1px solid var(--line);
+  padding: 10px 0 16px;
+}
+#images button[role="switch"] {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  padding: 0;
+}
+#images [role="switch"] span {
+  display: block;
+  padding: 3px;
+  width: 38px;
+  background: var(--sub);
+  border-radius: 20px;
+}
+#images [role="switch"] span:after {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 16px;
+  background: white;
+  border-radius: 50%;
+}
+#images [aria-checked="true"] span {
+  background: var(--accent);
+}
+#images [aria-checked="true"] span:after {
+  margin-left: auto;
+}
+#images .ph-warn,
+#images button.ph-danger:not(.primary, [data-img], [data-cmd], [data-photo="zoom"]) {
+  color: var(--red, #cd4444);
+}
+#images.drag .ph-drop {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 10px;
+  z-index: 2;
+  background: var(--panel);
+  border: 2px dashed var(--accent);
+  border-radius: 15px;
+  pointer-events: none;
+}
+@media (max-width: 940px) {
+  #images .ph-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+@media (max-width: 730px) {
+  #images {
+    --pad: 16px;
+  }
+  #images .ph-top {
+    padding: 10px 12px;
+    gap: 6px;
+  }
+  #images h2 {
+    font-size: 18px;
+  }
+  #images .ph-top small {
+    font-size: 12px;
+  }
+  #images button {
+    padding: 7px 9px;
+    min-height: 41px;
+  }
+  #images #phSearch {
+    margin-top: 12px;
+    padding: 4px;
+    gap: 5px;
+  }
+  #images #phSearch label {
+    gap: 4px;
+    padding-left: 4px;
+  }
+  #images #phSearch .primary {
+    padding-inline: 13px;
+  }
+  #images #phSearch [data-photo="pick"] span,
+  #images [data-photo="clear"] span {
+    display: none;
+  }
+  #images .ph-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px 12px;
+  }
+  #images .ph-detail {
+    grid-template-columns: 1fr;
+    gap: 14px;
+  }
+  #images .ph-original {
+    position: static;
+    max-height: 43dvh;
+  }
+  #images .ph-original img {
+    max-height: 43dvh;
+  }
+  #images #phResults {
+    padding-top: 10px;
+  }
+  #images .ph-preview img {
+    width: 55px;
+    height: 52px;
+  }
+  #images .ph-preview {
+    font-size: 13px;
+  }
+  #images #phEdit textarea {
+    font-size: 16px;
+  }
+}
+#images [hidden] {
+  display: none !important;
+}

@@ -1,0 +1,12 @@
+#!/bin/zsh
+set -eu
+umask 077
+unset PYTHONHOME PYTHONPATH RECALL_ASSIST_URL RECALL_ASSIST_MODEL RECALL_ASSIST_KEY_FILE
+export RECALL_PROFILE="${RECALL_PROFILE-$HOME/Library/Application Support/Recall Beta}"
+[[ "$RECALL_PROFILE" = /* && "$RECALL_PROFILE" != "/" ]] || exit 2
+root="$RECALL_PROFILE/Recall"
+export RECALL_FILE_GUARD="$RECALL_PROFILE/.recall-keys/reject"
+export RECALL_HOME="$root/data" RECALL_PORT=19742
+export RECALL_MODEL="$root/models/bge-small-zh-v1.5-f16.gguf" RECALL_OPERATOR="$root"
+if [[ "${1:-}" = serve ]]; then exec "$root/bin/service" start; fi
+exec "$root/runtime/bin/python" -EsB "$root/current/recall.py" "$@"

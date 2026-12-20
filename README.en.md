@@ -1,32 +1,65 @@
-# Recall 0.9 Beta
+![Recall 0.9 Beta](docs/recall.svg)
 
-[中文](README.md) · [Setup](docs/quickstart.md) · [Architecture](docs/architecture.md) · [Connectors](docs/connectors.md)
+<p align="center"><strong>Shared long-term memory for Codex, Hermes and your own AI tools.</strong></p>
+<p align="center">
+  <a href="README.md">简体中文</a> ·
+  <a href="docs/quickstart.md">Quick start</a> ·
+  <a href="docs/connectors.md">Connectors</a> ·
+  <a href="docs/architecture.md">Architecture</a> ·
+  <a href="LICENSE">Apache 2.0</a>
+</p>
 
-Recall is a self-hosted long-term memory service for AI clients. Record a project decision in Codex, retrieve the current revision in Hermes, and inspect its sources and history in Recall Studio. The interface and detailed guides are primarily in Chinese.
+You scheduled a review for Thursday in Codex, then moved it to Friday. Open a new chat in Hermes and pick up where you left off.
 
-## Quick start
+> **You**　When is the Pine Forest project review this week?
+>
+> **Hermes**　Friday at 10 am. Thursday is for field tests. On Friday we'll check the offline maps and off-route alerts.
 
-Start with an empty instance. The first run downloads dependencies and a Chinese BGE embedding model of about 48 MB. Saving and searching memories works without cloud credentials.
+Recall is a self-hosted memory service. Give each client its own credential for the same identity and project. Both can retrieve the current decision. Open the version history in Studio to see the original Thursday schedule.
 
-- **macOS** — Install the Apple Command Line Tools and double-click **Start Recall.command**. A cold install can take more than 20 minutes. Leave the terminal open. Press Control-C to stop.
-- **Docker Compose** — With a local Docker engine and Compose supporting `--wait`, run the following command in the extracted source directory.
+![Recall Studio showing the revised Friday review, its source, visibility, version number and a related checklist.](docs/recall-studio.png)
+
+*The conversation is illustrative. The screenshot shows a real Studio instance with fictional project data. The interface and detailed guides are primarily in Chinese.*
+
+## Run locally
+
+Start from the source directory and choose one option. The first run downloads dependencies and a Chinese embedding model of about 48 MB. **Saving, searching and viewing earlier versions work without a cloud API key.**
+
+**macOS** — Install the Apple Command Line Tools and double-click [Start Recall.command](Start%20Recall.command). A cold install can take more than 20 minutes. Studio opens automatically. Leave the terminal open and press `Control-C` to stop.
+
+**Docker Compose** — Run the following command and open the single-use sign-in link printed in the terminal within two minutes.
 
 ```sh
 sh scripts/docker.sh
 ```
 
-Open the single-use login link printed by the Docker launcher within two minutes. Do not share it. To get a new one, run `docker compose exec recall python scripts/studio.py`. To stop, run `docker compose down` without the volume deletion flag.
+Both launchers default to loopback at `127.0.0.1:19745` and use separate storage. [Change the port, prepare the model offline or stop the container](docs/quickstart.md).
 
-Both launchers use loopback port 19745 by default. Set `RECALL_BETA_PORT` to change it. Docker reads optional values from a local copy of [.env.example](.env.example) called `.env`. For macOS, export overrides in a terminal before running `/bin/zsh -f "Start Recall.command"`. The first owner and project default to `owner` and `Recall`. Changing them after initialization does not transfer ownership.
+To try it, save a private note in Studio with the review scheduled for Thursday. Edit it to Friday, search for the review and compare the result with the previous revision.
 
-## Try a round trip
+## Connect your tools
 
-Create a private active note with a project name and a meeting day. Search for the project, update the day and inspect the previous revision. Connect a second client under the same identity and project with a separate read-only credential. Search for the decision again.
+Issue a separate credential for each client in Studio. Use the same identity and project across devices when you want continuity. Choose read-only access for clients that only need to look things up.
 
-Recall combines SQLite, full-text search and local embeddings. It includes HTTP, MCP, Codex hooks, a Hermes provider and optional model-assisted learning, project discovery and retrieval planning. The native image tools require macOS. Model names are configurable presets. Configure credentials separately and review what each client and model may receive before enabling automation.
+| Client | Integration |
+| --- | --- |
+| [Codex](docs/connectors.md#codex) | Install and trust the hooks for automatic recall at prompt time. Opt in to learning at the end of a turn. |
+| [Hermes](docs/connectors.md#hermes) | The native MemoryProvider retrieves relevant context before a reply and can sync selected information after a turn. |
+| [Other MCP clients](docs/connectors.md#mcp) | Search, read sources and propose private drafts. Automatic invocation depends on the host. |
+| [Your application](docs/http.md) | Use the HTTP API. Configure [HTTPS](docs/https.md) before connecting across devices. |
 
-## Storage and privacy
+## What does Recall remember?
 
-The Mac profile is under `~/Library/Application Support/Recall Beta`. Docker uses a persistent volume mounted at `/data`. Keep databases, keys and backups private. Memory text is readable in the database. Clients can forward retrieved text to their own models. Use synthetic examples first and review [backup and restore](docs/operations.md) before moving data. Remote access requires separate [network configuration](docs/https.md).
+**When you ask**, keyword and vector search run locally first. Routine automatic recall supplies up to four relevant memories and skips recognized conflicts. To opt out for a turn, say “Do not remember or recall anything this turn.”.
 
-[Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Apache-2.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+**After a turn**, [optional learning](docs/automatic-learning.md) selects durable preferences, corrections and project decisions. Your policy determines what becomes active and what stays in draft. Drafts stay out of routine recall. Inspect the evidence and undo writes in Studio.
+
+**As projects grow**, you can [configure and authorize models](docs/agent-config.md) for background work. Astra plans and Flash executes tasks such as discovering projects, organizing lessons and tracking changes to facts. A separate [daily optimization](docs/retrieval-optimization.md) option can validate and apply changes to local ranking and Flash follow-up searches. You can roll changes back.
+
+## Your data
+
+- The default Mac profile is `~/Library/Application Support/Recall Beta`. Docker mounts a persistent volume at `/data`. Memory text is readable in the database. Protect the profile and its [backups](docs/operations.md).
+- Keep credentials out of the [sample configuration](.env.example). Cloud-assisted curation and [deeper searches](docs/adaptive-retrieval.md) send authorized content to selected models. Clients may also include retrieved text in their own model context.
+- Pause learning globally or disable one connection in Studio. Manual saves and searches remain available when learning is paused.
+
+[Agent guide](docs/agent.md) · [Image search](docs/images.md) · [Contributing](CONTRIBUTING.md) · [Security](SECURITY.md) · [Third-party notices](THIRD_PARTY_NOTICES.md)

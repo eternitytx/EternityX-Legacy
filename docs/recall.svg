@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="194" viewBox="0 0 1200 194" role="img" aria-labelledby="title desc">
+  <title id="title">Recall 0.9 Beta</title>
+  <desc id="desc">The Recall Studio orbital mark surrounded by connected memory nodes.</desc>
+  <defs>
+    <radialGradient id="sky" cx="49%" cy="52%" r="66%">
+      <stop stop-color="#302954"/><stop offset=".7" stop-color="#1a1a2e"/><stop offset="1" stop-color="#10131e"/>
+    </radialGradient>
+    <linearGradient id="wire">
+      <stop stop-color="#88eccb"/><stop offset=".5" stop-color="#a794ff"/><stop offset="1" stop-color="#a29bfa" stop-opacity=".08"/>
+    </linearGradient>
+    <linearGradient id="mark" x2=".8" y2="1">
+      <stop stop-color="#96f4e2"/><stop offset=".45" stop-color="#c6bdff"/><stop offset="1" stop-color="#ad94ff"/>
+    </linearGradient>
+    <pattern id="dot" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r=".85" fill="#aaaaca" opacity=".23"/></pattern>
+    <clipPath id="panel"><rect width="1200" height="194" rx="20"/></clipPath>
+    <g id="path">
+      <g fill="none" stroke="url(#wire)" stroke-width="1.35">
+        <path d="M-15 164 C60 164 79 63 164 63 S275 162 406 122"/>
+        <path opacity=".5" d="M-15 47 C60 47 96 151 211 151 S321 46 412 61"/>
+        <path opacity=".45" d="M-10 115 C96 115 87 10 224 10 S263 117 384 159"/>
+        <path opacity=".24" d="M50 210 Q72 94 164 63 T274 -20"/>
+      </g>
+      <g fill="#b6a7ff">
+        <circle cx="164" cy="63" r="5.4"/><circle cx="164" cy="63" r="11" fill="none" stroke="#b6a7ff" opacity=".4"/>
+        <circle cx="211" cy="151" r="3.3"/><circle cx="276" cy="111" r="2.6"/>
+        <circle cx="53" cy="63" r="3" fill="#78dac8"/><circle cx="68" cy="123" r="4.2" fill="#78dac8"/>
+      </g>
+    </g>
+  </defs>
+  <g clip-path="url(#panel)">
+    <rect width="1200" height="194" fill="url(#sky)"/>
+    <rect width="1200" height="194" fill="url(#dot)"/>
+    <use href="#path"/><use href="#path" transform="translate(1200 194) rotate(180)"/>
+    <g transform="translate(454 97)" fill="none" stroke="url(#mark)" stroke-width="4.6">
+      <ellipse rx="18" ry="42"/><ellipse rx="18" ry="42" transform="rotate(60)"/>
+      <ellipse rx="18" ry="42" transform="rotate(120)"/><circle r="6" fill="#d7ceff" stroke="none"/>
+    </g>
+    <g font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, sans-serif">
+      <text x="514" y="120" font-size="68" letter-spacing="-3" font-weight="700" fill="#fcfbff">Recall</text>
+      <rect x="727" y="80" width="88" height="34" rx="17" fill="#b49bff" fill-opacity=".12" stroke="#ad9dec" stroke-opacity=".6"/>
+      <text x="771" y="103" text-anchor="middle" font-size="16" font-weight="600" fill="#d5caff">0.9 Beta</text>
+    </g>
+  </g>
+</svg>

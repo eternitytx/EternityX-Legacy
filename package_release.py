@@ -31,7 +31,13 @@ SHORTCUTS = {
 
 
 # Reject unknown files even if accidentally staged with git add -f.
+# Only the reviewed README artwork may enter an archive. Do not allow arbitrary screenshots.
+README_ART = {
+    "docs/recall.svg": "e0fa6686f4814901285c635a627b3c7556b2e749797a2169c7157b5cb02debb0",
+    "docs/recall-studio.png": "cdd90cae82f955703e2d7692e1c173deaa0cc69f5587fcb17df6ad56dea7a25d",
+}
 SPECIAL = {
+    *README_ART,
     ".gitignore", ".dockerignore", ".env.example", "THIRD_PARTY_NOTICES.md", "Dockerfile", "compose.yaml", "requirements.lock",
     "Start Recall.command", "LICENSE", "LICENSE.md", "NOTICE", "NOTICE.md",
     "README.md", "README.en.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md",
@@ -46,6 +52,7 @@ EXTENSIONS = {
     "docs": {".md"}, "scripts": {".py", ".sh"},
 }
 REQUIRED = {
+    *README_ART, "README.en.md",
     "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/docker.sh",
     "README.md", "recall.py", "deploy_config.py", "runtime_config.py", "requirements.lock",
     "Dockerfile", "compose.yaml", ".dockerignore", "Start Recall.command",
@@ -70,6 +77,10 @@ def source_path(name):
 
 
 def source_content(name, data):
+    if name in README_ART:
+        if hashlib.sha256(data).hexdigest() != README_ART[name]:
+            raise ValueError(f"README 配图已变更，请核对内容及摘要 {name}")
+        return
     if b"\x00" in data or SECRET.search(data) or (name in REQUIRED and not data):
         raise ValueError(f"请核实文件内容 {name}")
     data.decode("utf-8")

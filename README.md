@@ -1,44 +1,65 @@
-# Recall 0.9 Beta
+![Recall 0.9 Beta](docs/recall.svg)
 
-[English](README.en.md) · [快速开始](docs/quickstart.md) · [架构与文档](docs/architecture.md) · [接入客户端](docs/connectors.md)
+<p align="center"><strong>让 Codex、Hermes 和你的 AI 工具共用一份长期记忆。</strong></p>
+<p align="center">
+  <a href="README.en.md">English</a> ·
+  <a href="docs/quickstart.md">快速开始</a> ·
+  <a href="docs/connectors.md">接入客户端</a> ·
+  <a href="docs/architecture.md">文档与架构</a> ·
+  <a href="LICENSE">Apache 2.0</a>
+</p>
 
-Recall 是一套可自托管的长期记忆系统。用 Codex 记录项目决策，下一次在 Hermes 中就能检索同一空间里的有效版本。你也可以在 Recall Studio 查看记忆的来源、修改历史和授权范围。
+你在 Codex 里定下周四验收，后来又改到周五。几天后，你在 Hermes 里开了个新会话。
 
-## 第一次运行
+> **你**　松林项目这周什么时候验收？
+>
+> **Hermes**　周五上午 10 点。周四留给外场测试，周五核对离线地图和偏航提醒。
 
-使用一台电脑和一个空目录即可体验。首次运行需要联网下载依赖和约 48 MB 的中文向量模型。保存、检索和查看历史无需云端密钥。
+Recall 是一套可自托管的长期记忆服务。两个客户端接入同一身份和项目后，都能查到最新决定。想知道时间是怎么改的？在 Studio 里点「版本」就能回看。
 
-**macOS**　安装 Apple 命令行工具后，双击 [Start Recall.command](Start%20Recall.command)。首次安装可能超过 20 分钟。运行期间保留终端窗口。
+![Recall Studio 示例。选中「每周验收时间」，右侧显示周五上午 10 点、当前版本 v2 和关联的离线地图验收清单。](docs/recall-studio.png)
 
-**Docker Compose**　在解压后的源码目录运行以下命令，等服务就绪后打开终端打印的一次性登录链接。
+*上方为示例对话。截图来自 Recall Studio，使用虚构的松林项目数据。*
+
+## 先在本机跑起来
+
+准备一份源码，任选一种方式启动。首次运行会联网下载依赖和约 48 MB 的中文向量模型。**保存、检索和查看历史版本都不需要云端 API 密钥。**
+
+**macOS**　安装 Apple 命令行工具后，双击 [Start Recall.command](Start%20Recall.command)。首次安装可能超过 20 分钟，完成后自动打开 Studio。使用期间保持终端窗口开启，按 `Control-C` 停止。
+
+**Docker Compose**　在源码目录运行以下命令，打开终端打印的登录链接。链接两分钟内有效，只能使用一次。
 
 ```sh
 sh scripts/docker.sh
 ```
 
-默认仅通过本机 `127.0.0.1:19745` 访问。登录链接两分钟内可用一次，请勿分享。两种启动方式使用独立存储，不能同时占用同一个端口。[更换端口、离线准备模型与停止服务](docs/quickstart.md)
+默认仅通过本机 `127.0.0.1:19745` 访问。两种方式独立存储，默认端口相同。[更换端口、准备离线模型或停止容器](docs/quickstart.md)
 
-## 用一条记忆了解 Recall
+第一次打开 Studio，可以先点「新增记忆」，把「每周验收时间」保存为周四，再编辑为周五。搜索「什么时候验收」，点开结果，比较当前内容和历史版本。
 
-1. 在 Studio 创建私人记忆。例如标题写「松林项目」，正文写「验收安排在每周四上午」，保存为生效状态。
-2. 搜索「松林项目什么时候验收」，打开结果核对原文，再将时间改为周五。在版本历史中确认旧值仍可查看。
-3. 按[连接器说明](docs/connectors.md)给不同客户端单独签发凭证，选择同一身份与项目，在另一端检索更新后的决策。只需查阅时使用只读凭证。
+## 接入你常用的工具
 
-## 功能与边界
+在 Studio 的「设备与密钥」为每个客户端分别签发凭证。想在不同设备上接着做同一个项目，就选择相同的身份和项目。只需查阅时，使用只读凭证。
 
-| 用途 | 能力 |
+| 客户端 | 怎么用 |
 | --- | --- |
-| 记忆与资料 | SQLite、全文索引、本地 BGE 向量检索、版本与来源。历史资料库独立查询 |
-| 客户端 | HTTP、MCP、Codex 钩子与 Hermes MemoryProvider。自动采集按身份、项目和客户端授权 |
-| 整理与检索 | 可选 Flash 执行与 Astra 规划、项目发现、知识归类、冲突处理和检索优化。查看[记忆管家](docs/agent.md) |
-| 多用户 | 身份、项目、设备凭证与共享范围。跨设备需单独配置[网络入口](docs/https.md) |
-| 图片 | [本机图片处理](docs/images.md)的原生工具需要 macOS。可选云端视觉请求另行授权 |
+| [Codex](docs/connectors.md#codex) | 配置并信任钩子，在提问时自动召回，授权后可在轮次结束时提炼新记忆。 |
+| [Hermes](docs/connectors.md#hermes) | 通过原生 MemoryProvider 在回答前查找记忆，授权后同步本轮有长期价值的内容。 |
+| [其他 MCP 客户端](docs/connectors.md#mcp) | 按需搜索、读取原文或提交私人草稿。自动触发取决于客户端。 |
+| [自己的应用](docs/http.md) | 通过 HTTP API 集成。跨设备访问请先配置 [HTTPS](docs/https.md)。 |
 
-## 自己掌握数据
+## Recall 会记住什么？
 
-- 默认实例保存在 macOS 的 `~/Library/Application Support/Recall Beta` 或 Docker 的 `/data` 持久卷。源码与实例分开。请保护整个目录和备份，记忆正文可在数据库中读取。
-- [配置示例](.env.example)只放非敏感设置。首次身份和项目默认为 `owner` 与 `Recall`。模型角色可以指向不同的兼容服务，实际可用的模型由服务商和账号决定。按[配置说明](docs/agent-config.md)单独绑定凭据并确认允许发送的内容。
-- 自动学习和云端处理各有授权范围。启用前请阅读[自动学习](docs/automatic-learning.md)与[设置](docs/studio-settings.md)。客户端收到的记忆可能进入其会话或模型上下文。
-- 本版提供源码与启动器。未附带私人部署、数据库、账户、模型权重或已授权的客户端。请先用合成数据体验，升级前完成[备份与隔离恢复](docs/operations.md)。
+**提问时，先查本地。** 关键词和向量共同检索。普通自动召回最多带入 4 条相关记忆，已识别的冲突暂不注入。你可以随时说「这一轮不要记忆或召回」。
 
-[参与开发](CONTRIBUTING.md) · [安全与隐私](SECURITY.md) · [Apache-2.0](LICENSE) · [第三方说明](THIRD_PARTY_NOTICES.md)
+**对话后，按授权学习。** 开启[自动记忆](docs/automatic-learning.md)后，连接器会筛选偏好、纠正和项目决定，按策略生效或形成草稿。草稿不参与日常召回。在「学习记录」里可以核对来源、查看依据和撤销写入。
+
+**项目多了，交给 Agent 整理。** [配置模型](docs/agent-config.md)并授权后，Astra 负责规划，Flash 负责执行。后台可以发现项目、归类经验、整理事实变化。单独开启[每日检索优化](docs/retrieval-optimization.md)后，系统可验证并调整本地排序和 Flash 补查策略，支持回退。
+
+## 数据由你保管
+
+- macOS 的实例目录为 `~/Library/Application Support/Recall Beta`，Docker 数据卷挂载到 `/data`。数据库中的记忆正文可读，请保护实例和[备份](docs/operations.md)。
+- [配置示例](.env.example)只放非敏感设置。云端整理和[自动深查](docs/adaptive-retrieval.md)会把获准的内容发送给所选模型。客户端也可能把召回片段带进自己的模型上下文。
+- 在「设置 → 自动记忆」暂停学习，或在「设备与密钥」停用单个连接。暂停学习后仍能手动保存和搜索。
+
+[记忆管家](docs/agent.md) · [图片检索](docs/images.md) · [参与开发](CONTRIBUTING.md) · [安全与隐私](SECURITY.md) · [第三方说明](THIRD_PARTY_NOTICES.md)

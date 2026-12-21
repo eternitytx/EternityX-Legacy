@@ -33,6 +33,8 @@ async function check(browser, width, auto=false) {
     const project=registered.auto_projects[0];
     notes[1].kind="entity";
     project.refs[1].role="背景";
+    project.refs[1].preview={title:notes[1].title,body:"获准历史摘要"};
+    notes[1].body="不得展示原始正文";
     Object.assign(registered.auto_status,{origin:"global",state:partial?"budget":"done",
       scanned:120,eligible:86,analyzed:partial?30:86,excluded:34});
     Object.assign(project,{name:"记忆中控台",previous_name:"整理与检索",branch:"beta"});
@@ -91,6 +93,10 @@ async function check(browser, width, auto=false) {
     const timeline=p.locator(".pj-evolution");
     await timeline.getByText("项目演化",{exact:true}).waitFor();
     assert.equal(await timeline.locator("li").count(),3);
+    if (global) {
+      assert.match(await timeline.innerText(),/获准历史摘要/);
+      assert.doesNotMatch(await timeline.innerText(),/不得展示原始正文/);
+    }
     assert.match(await timeline.innerText(),auto==="partial" ? /上次更新 · 决策/ : /本轮更新 · 决策/);
     assert.doesNotMatch(await timeline.innerText(),/生成演化|待核对|已排除|移动端筛选/);
     assert.equal(await p.locator("#addRecord").isVisible(),false);

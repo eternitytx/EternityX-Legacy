@@ -76,7 +76,7 @@ def collect(db, who, queue, generation, *, only=None):
 
 
 @local_scan()
-def visible(db, who, queue, refs):
+def visible(db, who, queue, refs, *, previews=None):
     """Recheck source rights and the stricter live private project projection."""
     import daily_full
 
@@ -99,13 +99,22 @@ def visible(db, who, queue, refs):
             note = daily_sources.source(db, who, queue, uid, rev, hints)
             record = note["record"] or {}
             if (note["life"] in ("expired", "core") or note["branch"] is None
-                    or not automatic.may_inject(note, record)
                     or automatic._TENTATIVE.search(note["title"] + "\n" + note["body"])
                     or gate._disputed(note, record)):
                 continue
             # A private read alone does not rule out a source-level refusal
             # to participate in model analysis. Verify the present view too.
-            daily_sources.prepare(note, fmt, pick)
+            item = daily_sources.prepare(note, fmt, pick)
+            # A private timeline can cite the approved redacted representation
+            # without releasing its original into an automatic client context.
+            if item["masked"] or not automatic.may_inject(note, record):
+                if previews is None or note["event"]["source"] != "historical":
+                    continue
+                title = item["title"] or "历史依据"
+                body = "\n".join(item["paragraphs"])
+                if not automatic.may_inject(dict(note, title=title, body=body), record):
+                    continue
+                previews[uid, rev] = dict(title=title[:120], body=body[:220])
         except agent_tools.Obsolete:
             continue
         result.add((uid, rev))

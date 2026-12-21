@@ -262,11 +262,16 @@ def present(db, who, queue, data):
     with local_scan():
         projects = _previous(db, args)
         refs = {(r["id"], r["revision"]) for p in projects for r in p["refs"]}
-        live = inventory.visible(db, who, queue, refs)
+        previews = {}
+        live = inventory.visible(db, who, queue, refs, previews=previews)
         for p in projects:
             if not brain.safe_name(p["name"]):
                 continue
-            valid = [r for r in p["refs"] if (r["id"], r["revision"]) in live]
+            valid = []
+            for ref in p["refs"]:
+                key = ref["id"], ref["revision"]
+                if key in live:
+                    valid.append(dict(ref, preview=previews[key]) if key in previews else ref)
             if len(valid) >= 2:
                 item = dict(name=p["name"], branch=p["branch"], refs=valid)
                 if p.get("previous_name") and brain.safe_name(p["previous_name"]):

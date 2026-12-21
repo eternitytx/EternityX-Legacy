@@ -109,6 +109,7 @@ async function api(path, body, method = body ? "POST" : "GET", stillCurrent, can
     signal: cancelSignal || AbortSignal.timeout(
       path === "studio/caretaker" && body?.op === "consult" ? 90000 :
       path === "studio/automation" && ["astra_full","astra_reasons","suggestions"].includes(body?.op) ? 60000 :
+      path === "studio/discovery" ? 35000 :
       path === "studio/model-gateway" ? 55000 :
       path === "studio/refine" ? 32000 : 12000),
     headers: {
@@ -2190,11 +2191,14 @@ function projectJourneys(groups, archives, visibleIds, registered) {
             (ref.branch !== undefined && ref.branch !== p.branch) ||
             (branches.has(ref.id) && branches.get(ref.id) !== p.branch)) continue;
         const own = projectNote(ref.id,ref.revision,p.name,p.branch);
-        if (own && (own.branch === undefined || own.branch === p.branch))
-          refs.set(ref.id,{own,ref});
+        if (!own || (own.branch !== undefined && own.branch !== p.branch)) continue;
+        if (ref.preview !== undefined) {
+          if (typeof ref.preview?.title !== "string" || typeof ref.preview.body !== "string") continue;
+          refs.set(ref.id,{own:{...own,title:ref.preview.title,body:ref.preview.body},ref});
+        } else refs.set(ref.id,{own,ref});
       }
       if (refs.size < 2) continue;
-      for (const {own,ref} of refs.values()) add(p.name,p.branch,own,"Astra 自动归档",ref);
+      for (const {own,ref} of refs.values()) add(p.name,p.branch,own,ref.preview?"Astra 自动归档 · 脱敏摘要":"Astra 自动归档",ref);
       const project = map.get(key(p.name,p.branch));
       project.automatic = true;
       if (typeof p.previous_name === "string" && p.previous_name.trim() && p.previous_name !== p.name)

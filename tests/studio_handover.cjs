@@ -416,6 +416,7 @@ async function exercise(browser,theme) {
   assert.match(await loc("#milestones").innerText(),/飞羽看板.*该项目暂无正式里程碑/);
   await draftFor("飞羽看板");
   await navigate(p,"home");
+  await loc("#wsDetails > summary").click();
   const cat=loc(".au-catalog"), filter=cat.locator("select");
   await cat.locator("summary").click();
   await cat.getByText("下一页").click();

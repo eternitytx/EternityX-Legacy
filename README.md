@@ -17,7 +17,7 @@
 
 Recall 是一套可自托管的长期记忆服务。两个客户端接入同一身份和项目后，都能查到最新决定。想知道时间是怎么改的？在 Studio 里点「版本」就能回看。
 
-![Recall Studio 示例。选中「每周验收时间」，右侧显示周五上午 10 点、当前版本 v2 和关联的离线地图验收清单。](docs/recall-studio.png)
+![Recall Studio 示例。选中「每周验收时间」，右侧显示周五上午 10 点、记录来源和当前版本 v2。](docs/recall-studio.png)
 
 *上方为示例对话。截图来自 Recall Studio，使用虚构的松林项目数据。*
 

@@ -51,6 +51,7 @@ async function exercise(browser) {
     });
     await tab.addInitScript(key => sessionStorage.setItem("recall-session", key), keys[idx]);
     await tab.goto(base + "#home");
+    await tab.locator("#wsDetails > summary").click();
     await tab.locator("#wsAutomation .au-mode").waitFor();
     return tab;
   }
@@ -74,8 +75,15 @@ async function exercise(browser) {
     for (const frame of frames) assert(frame[5] <= 2, name + " overflow " + frame.join(","));
   }
   const button = (key, root = "") => loc(root + '[data-cmd="' + key + '"]');
-  const theme = key => button("setTheme " + key).click();
-  const nav = key => require("./navigation.cjs")(p,key);
+  async function details() {
+    const closed = loc("#wsDetails:not([open]) > summary");
+    if (await closed.count()) await closed.click();
+  }
+  const theme = async key => { await p.evaluate(t => setTheme(t), key); await details(); };
+  async function nav(key) {
+    await require("./navigation.cjs")(p,key);
+    if (key === "home") await details();
+  }
   async function verifyEffect(batch, view, expected) {
     const job = await batch.getAttribute("data-batch");
     await batch.locator('[data-review-batch="accept"]').click();
@@ -213,6 +221,7 @@ async function exercise(browser) {
       await p.unroute(endpoint);
       await p.goto(base + "#home");
       await p.reload();
+      await loc("#wsDetails > summary").click();
       await loc("#wsAutomation .au-mode").waitFor();
     }
   }

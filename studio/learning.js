@@ -601,6 +601,12 @@ window.recallLearning = function ({ panel, scroll, message, live, target = {} })
     (d.learning?.version === undefined || d.learning.version === s.version) &&
     (d.exceptions?.capture === undefined || d.exceptions.capture === s.enabled);
 
+  apiView.policySummary = d => {
+    const s = d.learningSettings;
+    if (!valid(d,s)) return "入库策略待核对";
+    return [!s.enabled || d.mode === "paused" ? "保留策略" : "", policies[s.policy][0],
+      s.policy === "balanced" ? `最低 ${percent(s.threshold)}%` : ""].filter(Boolean).join(" · ");
+  };
   apiView.settingsView = (d, writable) => {
     const s = d.learningSettings;
     if (!valid(d,s)) return '<section><h3>自动入库策略</h3><small>入库策略暂时无法核对，请刷新设置。</small></section>';
@@ -612,9 +618,7 @@ window.recallLearning = function ({ panel, scroll, message, live, target = {} })
       `<label><input type="radio" name="${name}" value="${key}" ${checked ? "checked" : ""} ${disabled ? "disabled" : ""}>${label}</label>`;
     const custom = legacy(d);
     const ready = writable && d.mode !== "paused";
-    const summary = [!enabled || d.mode === "paused" ? "保留策略" : "", policies[policy][0],
-      policy === "balanced" ? `最低 ${percent(s.threshold)}%` : ""].filter(Boolean).join(" · ");
-    return window.recallSettings.row("settingsWriting", "自动入库策略", summary, `<section class="lm-policy">
+    return window.recallSettings.row("settingsWriting", "自动入库策略", apiView.policySummary(d), `<section class="lm-policy">
       <div class="au-setting-row"><div><h3>空间采集</h3><small>${source}</small></div>
         <div class="au-actions">${action("管理连接","route clients","Monitor","action")}
         ${writable && (enabled || ready) ? `<button type="button" data-setting="learning_capture">${enabled ? "关闭空间采集" : "开启空间采集"}</button>` : ""}</div>
@@ -626,7 +630,8 @@ window.recallLearning = function ({ panel, scroll, message, live, target = {} })
         ${ready ? '<button type="submit" formnovalidate>保存策略</button>' : ""}
         <div class="lm-policy-detail">
           ${Object.entries(policies).map(([key,[,description]])=>`<small data-policy="${key}">${description}</small>`).join("")}
-          <div id="au-learning-advanced" class="${custom || u.calls || u.unknown ? "" : "lm-threshold-only"}">
+          <details id="au-learning-advanced" class="${custom || u.calls || u.unknown ? "" : "lm-threshold-only"}">
+            <summary>高级设置</summary>
             <div class="lm-threshold"><label>最低置信度
               <input type="number" min="90" max="100" step="any" name="threshold" value="${percent(s.threshold)}" ${ready ? "" : "disabled"}>%
             </label><small>仅按置信度入库时适用，可设为 90% 至 100%。</small></div>
@@ -635,7 +640,7 @@ window.recallLearning = function ({ panel, scroll, message, live, target = {} })
             </fieldset><small>${flash(s) ? "Flash 只接收需要判断的片段，建议进入待审核区。" : "当前空间的 Flash 暂不可用。"}</small>` :
               ""}
             ${custom || u.calls || u.unknown ? `<small>旧版单条提炼累计调用 ${count(u.calls)} 次，输入 ${count(u.input_tokens)}、输出 ${count(u.output_tokens)}，已知合计 ${count(u.total_tokens)} Token。${u.unknown ? count(u.unknown)+" 次未返回用量。" : ""}</small>` : ""}
-          </div>
+          </details>
         </div>
       </form>
     </section>`);

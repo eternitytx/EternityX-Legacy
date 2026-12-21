@@ -3,14 +3,14 @@
 window.recallDesk = function (initial = "home", target = {}) {
   if (!store || !token) return;
   const pages = {
-    home: ["概览", "House"],
+    home: ["全部活动", "History"],
     chat: ["对话", "MessageSquareText"],
     atlas: ["记忆目录", "FolderOpen"],
-    graph: ["关系图谱", "Network"],
+    graph: ["关系明细", "Network"],
     conflicts: ["冲突核对", "GitBranch"],
     life: ["记忆演化", "Layers"],
     learning: ["最近学习", "BrainCircuit"],
-    batches: ["SOTA 审核", "Layers"],
+    batches: ["整理建议", "Layers"],
     jobs: ["任务队列", "Clock3"],
     policy: ["策略实验", "SlidersHorizontal"],
     share: ["共享管理", "Share2"],
@@ -125,7 +125,7 @@ window.recallDesk = function (initial = "home", target = {}) {
     graphFilter = "",
     pageNo = 0,
     depth = "auto",
-    draft = "",
+    draft = tab === "chat" && typeof target.query === "string" ? target.query : "",
     conversation = [],
     cloud = false,
     provider = "",
@@ -150,7 +150,7 @@ window.recallDesk = function (initial = "home", target = {}) {
     return `<details class="dk-note"${opened ? " open" : ""}><summary>${esc(n.title)} · v${esc(n.revision)}</summary><p class="dk-text">${esc(n.body)}</p><small>${esc(n.client)} · ${date(n.updated)}</small>${n.record ? `<p>${esc(n.record.topic)} / ${esc(n.record.branch || "空分支")} · ${esc(recordLabel(n.record))}</p><p>证据　${esc(n.record.evidence || "未提供")}</p>` : ""}</details>`;
   };
   workspace.mount(workspace.deskRoute(tab),
-    "后台整理",
+    pages[tab][0],
     `<div id="desk"><div class="dk-body">
       <div class="dk-head"><nav aria-label="本页导航"></nav>${btn("refresh", "刷新", "RotateCcw")}</div>
       <div class="dk-content"><div role="status" id="dkStatus"></div><div id="dkPanel" tabindex="-1"></div></div></div></div>`, true,
@@ -161,7 +161,6 @@ window.recallDesk = function (initial = "home", target = {}) {
     status = find("#dkStatus"),
     scroll = find(".dk-content");
   root.setAttribute("role", "region");
-  root.setAttribute("aria-label", "后台整理");
   const live = (n = seq) =>
     n === seq &&
     root.isConnected &&
@@ -218,7 +217,7 @@ window.recallDesk = function (initial = "home", target = {}) {
     const tasks = arr(model.goals).filter(
       (g) => !["done", "finished", "closed", "completed"].includes(g.state),
     );
-    const active = store.notes.filter(own).length;
+    const drafts = store.notes.filter(n => n.owner === user && n.scope === "private" && n.status === "draft").length;
     const empty = !store.notes.length;
     const service =
       worker?.running === true
@@ -234,25 +233,34 @@ window.recallDesk = function (initial = "home", target = {}) {
           : worker?.running === false
             ? "待服务启动"
             : "已开启";
-    return `<section class="dk-intro"><div><small>${esc(project)} / ${esc(user)}${model.release ? " · " + safe(model.release) : ""}</small>
-      <h3>${empty ? "从第一条记忆开始" : service}</h3>
-      <p>${empty ? "写下一个决定和它的依据，选择「仅自己」并保存生效。随后用自己的话提问，核对引用的原文。" : worker?.pending ? "还有 " + count(worker.pending) + " 个任务尚未完成。" : "当前空间的私人记忆和任务"}</p></div>
-      ${empty ? btn("create", "新增记忆", "Plus", "", "primary") : btn("page", "问记忆", "MessageSquareText", "chat", "primary")}</section>
-      ${empty ? `<div class="dk-row"><span>${service}</span>${btn("clients", "接入客户端", "Cable")}</div>` : ""}
-      <div class="dk-facts">${[
-        ["atlas", "生效的私人记忆", count(active)],
-        ["jobs", "待办目标", count(tasks.length)],
-        ["jobs", "本地自动巡检", patrol],
-      ]
-        .map(
-          ([k, label, v]) =>
-            `<button data-d="page" data-value="${k}"><small>${I(pages[k][1])}${label}</small><strong>${v}</strong></button>`,
-        )
-        .join("")}</div>
-      <div class="dk-columns dk-activity"><section><div class="dk-row"><h3>待办目标</h3>${go("jobs", "自动任务")}</div>${goals(tasks.slice(0, 5))}</section>
-      <section><div class="dk-row"><h3>最近活动</h3>${go("events", "全部活动")}</div>${events(arr(model.events).slice(0, 6))}</section></div>
-      ${window.recallAutomation?.modeBar(automationState) || ""}
-      ${health()}`;
+    const delegated = store.decisions?.delegated === true;
+    const draftLabel = delegated ? "Astra 决定与草稿" : "私人草稿与审核记录";
+    const draftState = drafts ? count(drafts) + (delegated ? " 条私人草稿" : " 条待审核") : "查看依据或撤销";
+    const decision = (route, icon, label, hint) =>
+      `<button type="button" data-cmd="route ${route}">${I(icon)}<span>${label}<small>${hint}</small></span>${I("ChevronRight")}</button>`;
+    return `${empty ? `<section class="dk-intro"><div><h3>从第一条记忆开始</h3>
+        <p>写下一个决定和它的依据，或接入客户端开始学习。</p></div>
+        <div class="dk-actions">${btn("clients", "接入客户端", "Cable")}${btn("create", "新增记忆", "Plus", "", "primary")}</div></section>` : ""}
+      <div class="dk-columns dk-activity">
+        <section><div class="dk-row"><h3>最近动态</h3>${go("events", "活动审计")}</div>
+          ${events(arr(model.events).slice(0, 6))}
+          ${action("查看召回记录", "route calls", "History")}
+        </section>
+        <section><div class="dk-row"><h3>审核与决定</h3>${action("手动整理", "route curator", "Layers")}</div>
+          <div class="dk-decisions">
+            ${decision("reviews", "Inbox", draftLabel, draftState)}
+            ${decision("batches", "Layers", "整理建议", "自动关联与采纳记录")}
+            ${decision("conflicts", "GitBranch", "冲突核对", "查看原文与演化记录")}
+          </div>
+          ${tasks.length ? `<div class="dk-row"><h3>待办目标</h3>${go("jobs", "全部任务")}</div>${goals(tasks.slice(0, 5))}` : ""}
+        </section>
+      </div>
+      <details class="dk-runtime"><summary>${service}${worker?.pending ? " · " + count(worker.pending) + " 个任务未完成" : ""} · 运行详情</summary>
+        <div class="dk-row"><small>${esc(project)} / ${esc(user)}${model.release ? " · " + safe(model.release) : ""}</small>
+          <span>本地自动巡检 · <b>${patrol}</b></span></div>
+        ${window.recallAutomation?.modeBar(automationState) || ""}
+        ${health()}
+      </details>`;
   }
   function goals(items) {
     return `<form data-form="goal" class="dk-inline"><input name="text" aria-label="新增待办目标" placeholder="添加待办目标" maxlength="240" required><button class="dk-add" aria-label="添加目标">${I("Plus")}</button></form>
@@ -762,6 +770,10 @@ window.recallDesk = function (initial = "home", target = {}) {
     const review = panel.querySelector(".au-effect");
     if (review) review.recheck = () => { if (!busy && !modal.open) load(tab); };
     if (tab === "chat" && conversation.length) scroll.scrollTop = scroll.scrollHeight;
+    if (tab === "chat" && target.query) {
+      target = {};
+      find('textarea[name="query"]').focus();
+    }
   }
   function failure(e) {
     if (e.status === 409) return "记录已变化，操作未完成。请刷新后重新核对。";
@@ -789,8 +801,15 @@ window.recallDesk = function (initial = "home", target = {}) {
     startPack = null;
     workspace.select(workspace.deskRoute(tab));
     $("#page").setAttribute("aria-label", pages[tab][0]);
-    find("nav").innerHTML = workspace.deskTabs(tab).map(k => go(k)).join("");
-    for (const b of root.querySelectorAll("nav button"))
+    $("#page").dataset.route = workspace.deskRoute(tab);
+    root.setAttribute("aria-label", pages[tab][0]);
+    const tabs = workspace.deskTabs(tab);
+    const directoryView = tabs.includes("atlas");
+    // Decisions and the full audit are opened from the activity overview.
+    // Keep their deep links and show the selected destination on detail pages.
+    const links = tabs.filter(k => k !== "atlas" && (k === tab || !["events", "batches"].includes(k)));
+    find("nav").innerHTML = (directoryView ? memoryViews("atlas") : "") + links.map(k => go(k)).join("");
+    for (const b of root.querySelectorAll('nav [data-d="page"]'))
       b.setAttribute("aria-pressed", String(b.dataset.value === tab));
     panel.replaceChildren();
     scroll.scrollTop = 0;

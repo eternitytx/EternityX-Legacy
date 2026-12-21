@@ -579,7 +579,29 @@
   white-space: normal;
 }
 
-/* Keep queue actions and activity visible before provider diagnostics. */
+/* Show the current space’s decisions alongside recent activity. */
+#desk .dk-decisions { margin-bottom: 20px; }
+#desk .dk-decisions button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 12px;
+  width: 100%;
+  color: var(--text);
+  text-align: left;
+  padding: 14px 10px;
+}
+#desk .dk-decisions span { flex: 1; }
+#desk .dk-decisions button:hover { background: var(--soft); }
+#desk .dk-decisions button .ic { color: var(--accent); }
+#desk .dk-decisions button .ic:last-child { color: var(--sub); }
+#desk .dk-runtime { border-top: 1px solid var(--line); }
+#desk .dk-runtime > summary { color: var(--sub); padding-block: 16px; font-size: 14px; }
+#desk .dk-runtime > .dk-row { margin-bottom: 14px; font-size: 14px; }
+#desk .dk-runtime .au-mode { margin-bottom: 16px; }
+#page #desk .dk-head nav:has(.memory-views) { align-items: center; gap: 6px; }
+#page #desk .dk-head .memory-views { margin-right: 10px; }
+
 #desk .dk-activity { gap: clamp(18px, 3vw, 40px); }
 #desk .dk-activity section > .dk-row {
   border-bottom: 1px solid var(--line);

@@ -46,7 +46,7 @@ const host = "http://127.0.0.1:" + process.env.RECALL_PORT;
       const data = await p.evaluate(() => {
         let r = (s) => document.querySelector(s)?.getBoundingClientRect(),
           g = r("#graph"),
-          a = r("header .tabs"),
+          a = r("header .ws-search") || r("header .crumb-project"),
           b = r("header .new"),
           nav = r("header"),
           e = r(".heading");
@@ -233,7 +233,7 @@ const host = "http://127.0.0.1:" + process.env.RECALL_PORT;
       await snap("audit");
       await navigate(p, "map");
     }
-    await btn("星图").click();
+    await p.evaluate(() => setTheme("a"));
     await p.locator('[data-layout="tree"]').click();
     assert.equal(await p.locator('.node[data-level="1"]').count(), 4);
     assert.equal(await p.locator('.node[data-level="2"]').count(), 4);
@@ -245,7 +245,7 @@ const host = "http://127.0.0.1:" + process.env.RECALL_PORT;
     assert.equal(await p.locator("#categoryRows .item").count(), 1);
     await btn("返回项目概览").click();
     await snap("desk-a");
-    await btn("工作台").click();
+    await p.evaluate(() => setTheme("b"));
     await snap("desk-b");
     await navigate(p, "account");
     await p.locator("[name=mode][value=light]+span").click();
@@ -255,7 +255,7 @@ const host = "http://127.0.0.1:" + process.env.RECALL_PORT;
     await p.reload();
     await p.locator("body.b.light #map").waitFor();
     await snap("light-b");
-    await btn("星图").click();
+    await p.evaluate(() => setTheme("a"));
     await snap("light-a");
     await navigate(p, "list");
     await snap("listing");
@@ -278,15 +278,15 @@ const host = "http://127.0.0.1:" + process.env.RECALL_PORT;
       [320, 568],
     ]) {
       await p.setViewportSize({ width: w, height: h });
-      await btn("星图").click();
+      await p.evaluate(() => setTheme("a"));
       await snap("a" + w);
-      await btn("工作台").click();
+      await p.evaluate(() => setTheme("b"));
       await snap("b" + w);
     }
     await p.setViewportSize({ width: 390, height: 844 });
     await navigate(p, "home");
     await snap("mobile-home");
-    await p.locator(".ws-recent > button").first().click();
+    await p.locator("#wsChanges [data-cmd^=openRecent]").first().click();
     await p.locator("aside [data-cmd=dismiss]").click();
     await navigate(p, "map");
     // Dismissing details keeps the recent record selected. Return to the

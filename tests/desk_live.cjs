@@ -37,7 +37,13 @@ const width = Number(tag.split("-").at(-1)),
     await page.waitForFunction(() => !document.querySelector("#desk")?.inert);
   }
   async function nav(k) {
-    const group = {home:"desk", jobs:"desk", stats:"desk", events:"desk", graph:"atlas", life:"atlas", share:"conflicts", policy:"conflicts", access:"conflicts"}[k] || k;
+    if (k === "atlas" || k === "events") {
+      await navigate(page, k === "atlas" ? "atlas" : "desk");
+      if (k === "events") await loc('#dkPanel [data-value="events"]').click();
+      await ready();
+      return;
+    }
+    const group = {home:"desk", jobs:"desk", stats:"desk", graph:"atlas", life:"atlas", share:"conflicts", policy:"conflicts", access:"conflicts"}[k] || k;
     if (!(await loc('#desk nav [data-value="' + k + '"]').count())) await navigate(page,group);
     await loc('#desk nav [data-value="' + k + '"]').click();
     await ready();
@@ -63,6 +69,7 @@ const width = Number(tag.split("-").at(-1)),
     await page.goto(origin + "/#desk");
     await ready();
     await shot("home");
+    await nav("jobs");
     await f("goal").locator("input").fill("核对新目录");
     await f("goal").locator("input").press("Enter");
     await page.getByText("核对新目录", { exact: true }).waitFor();

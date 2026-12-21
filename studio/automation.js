@@ -392,11 +392,11 @@ window.recallAutomation = (() => {
   function dailyClock(d, mode, showNext = true) {
     const scope = d.full_read === true ? "全库整理" : "普通配对";
     const clock = `${scope} · 每天 ${dailyHour(d.hour)}（北京时间）`;
-    if (!d.enabled) return clock + (d.available ? " · 未开启" : " · 未开启，需在智能托管中授权 SOTA");
+    if (!d.enabled) return clock + (d.available || !showNext ? " · 未开启" : " · 未开启，需在智能托管中授权 SOTA");
     if (mode === "paused") return clock + (d.paused ? " · 后台和每日整理均已暂停" : " · 后台已暂停");
     if (d.paused) return clock + " · 已暂时停跑";
-    if (!d.active) return clock + " · 未运行，请核对智能托管和 SOTA 授权";
-    if (!showNext) return clock;
+    if (!d.active) return clock + (showNext ? " · 未运行，请核对智能托管和 SOTA 授权" : " · 未运行");
+    if (!showNext) return clock + " · 已开启";
     if (!Number.isFinite(d.next) || d.next <= 0) return clock + " · 已开启";
     const when = new Date(d.next * 1000);
     const next = when <= new Date() ? "本轮待完成" : "下次 " + when.toLocaleString("zh-CN",
@@ -1323,6 +1323,7 @@ window.recallAutomation = (() => {
     if (!p) return "状态未知";
     if (!p.configured && !p.authorized) return p.configured === false ? "未配置" : "配置待核对";
     if (p.available === false || p.configured === false) return "暂不可用";
+    if (d.roles?.[key]?.valid === false) return "需核对绑定";
     if (p.authorized !== true) return "已配置，未授权";
     if (d.mode === "paused") return "已授权，后台暂停";
     if (d.mode !== "managed") return "已授权，托管未启用";
@@ -1335,6 +1336,18 @@ window.recallAutomation = (() => {
       <dt>本地向量</dt><dd>检索相近记忆，辅助比对</dd><dd>仅本地处理</dd>
     </dl>`;
   }
+  function lookupSummary(d) {
+    const l = d.deep_lookup, opt = d.optimization;
+    if (!Array.isArray(l?.active) || !integer(l.granted)) return "检索状态待核对";
+    return [
+      l.active.length ? `${count(l.active.length)} 个连接开启深查` : l.granted ? "深查已暂停" : "本地召回",
+      opt && (opt.active ? "SOTA 自动优化" : "检索优化" + optimizationState(opt))
+    ].filter(Boolean).join(" · ");
+  }
+  function managedLink(d) {
+    return d.suspended ? action("查看暂停状态","route settings","ArrowRight","action") :
+      action("智能托管授权","automation","ShieldCheck","action");
+  }
   function lookupSettings(d, write) {
     const l = d.deep_lookup;
     if (!l || !integer(l.granted) || !Array.isArray(l.active) || !Array.isArray(l.eligible)) return "";
@@ -1342,12 +1355,7 @@ window.recallAutomation = (() => {
     const state = n ? `${count(n)} 个连接已开启` : l.granted ? "已暂停" : "未开启";
     const labels = connections(d).filter(c => l.eligible.includes(c.id));
     const details = labels.map(c => `<small>${source(c)} · ${l.active.includes(c.id) ? "已开启" : "仅本地召回"}</small>`).join("");
-    const opt = d.optimization;
-    const summary = [
-      n ? `${count(n)} 个连接开启深查` : l.granted ? "深查已暂停" : "本地召回",
-      opt && (opt.active ? "SOTA 自动优化" : "检索优化" + optimizationState(opt))
-    ].filter(Boolean).join(" · ");
-    return window.recallSettings.row("settingsRetrieval","智能检索",summary,`<section id="au-deep-lookup">
+    return window.recallSettings.row("settingsRetrieval","智能检索",lookupSummary(d),`<section id="au-deep-lookup">
       <div class="au-setting-row"><div><h3>自动深查 · ${state}</h3>
         <small>优先在本地召回。证据不足时由 Flash 补查，跨期决策由 SOTA 规划检索。</small>
       </div><div class="au-actions">
@@ -1356,7 +1364,7 @@ window.recallAutomation = (() => {
         ${write && l.granted ? '<button type="button" data-setting="deep_lookup" data-enable="no">关闭自动深查</button>' : ""}
       </div></div>
       <section><h3>范围与外发内容</h3>
-        ${details || "<small>需要在智能托管中为已配对的 Codex 或 Hermes 授权两个模型。</small>"}
+        ${details || `<small>需要为已配对的 Codex 或 Hermes 授权两个模型。</small>${managedLink(d)}`}
         <small>仅发送本轮通过检查的短问题。记忆正文留在本地核对。每日整理开启时，SOTA 还可复盘读写汇总数字。两类调用分别计费。</small>
         <small>新增和重新配对的连接需要另行开启。当轮要求仅本地或拒绝召回时，自动深查停用。</small>
       </section>${optimization(d,write,true)}</section>`);
@@ -1401,6 +1409,9 @@ window.recallAutomation = (() => {
     const light = role === "flash", label = light ? "Flash" : "SOTA";
     const current = state.valid && state.options.find(o => o.slot === state.slot);
     const enabled = write && state.available && state.options.length;
+    const unconfigured = !state.options.length && d.providers.some(p => p.key === role && p.configured === false);
+    const hint = current ? "当前使用 " + esc(current.model) + " · " + esc(current.host) :
+      unconfigured ? "未配置，请先接入模型。" : "绑定需核对，已停止此角色的新调用。";
     const description = light ? "片段分类、关联初筛和查询改写" : "草稿审核、入库关联、全库整理和复杂检索";
     return `<form class="role-picker" data-setting="model_role" data-role="${role}">
       <div><label for="model-${role}">${label} · ${light ? "快速处理" : "深度分析"}</label>
@@ -1409,9 +1420,9 @@ window.recallAutomation = (() => {
         ${current ? "" : '<option selected disabled value="">请选择已接入的模型</option>'}
         ${state.options.map(o => `<option value="${esc(o.slot)}" ${current===o ? "selected" : ""}>${esc(o.model)} · ${esc(o.host)}${o.ref?" · "+esc(o.channel)+" "+esc(o.ref):""}</option>`).join("")}
       </select>
-      <small>${current ? "当前使用 " + esc(current.model) + " · " + esc(current.host) : "绑定无效，已停止此角色的新调用"}</small></div>
+      <small>${hint}</small></div>
       <button type="submit" ${enabled ? "" : "disabled"}>保存 ${label}</button>
-      ${!enabled ? "<small>请先核对智能托管中该角色的授权。</small>" : ""}
+      ${!unconfigured && !state.available ? `<small>${modelState(d,role)}</small>` : ""}
     </form>`;
   }
   function strongReview(d,write) {
@@ -1423,6 +1434,7 @@ window.recallAutomation = (() => {
     return `<section class="model-settings" id="settingsSota">
       ${gatewayView(d.gateway,write)}
       ${editors}
+      ${managedLink(d)}
       <small>两个角色可使用同一模型。按角色沿用预算，实际费用取决于所选模型。单独授权的问答、图片和旧版计划保持原设置。</small>
       <div class="dk-row"><h3>SOTA 审核</h3>
       ${action("查看审核","route batches","ArrowRight","action")}</div>
@@ -1440,7 +1452,7 @@ window.recallAutomation = (() => {
           <label><input type="checkbox" name="delegated" ${s.delegated ? "checked" : ""} ${active?.slot==="astra" ? "" : "disabled"}>由 Recall Astra 做最终决定</label>
           <small>接管本空间现有和新增的私人草稿、学习候选与整理建议。依据不足时不采纳，受限内容仅在本地处理。原文和决定可追溯。关闭后恢复原审核方式。</small>
         </fieldset>
-        ${eligible ? '<button type="submit" class="primary">保存审核设置</button>' : "<small>需先核对每日全库整理授权与运行状态。</small>"}
+        ${eligible ? '<button type="submit" class="primary">保存审核设置</button>' : `<small>需先核对全库整理授权与运行状态。</small>${action("每日整理","route daily","ArrowRight","action")}`}
       </form></section>`;
   }
   function dailySettings(d, write) {
@@ -1449,8 +1461,7 @@ window.recallAutomation = (() => {
       return '<section><h3>每日整理</h3><small>暂时无法读取计划，请刷新后核对。</small></section>';
     const available = write && daily.available === true && d.mode === "managed";
     const full = daily.full_read === true;
-    const summary = dailyClock(daily,d.mode,false);
-    return window.recallSettings.row("settingsDaily","每日整理",summary,`<section class="au-daily-setting">
+    return window.recallSettings.row("settingsDaily","每日整理","",`<section class="au-daily-setting">
       <div class="au-setting-row"><div><h3>整理时间</h3>
         <small>${dailyClock(daily,d.mode)}</small></div>
         ${available ? `<form data-setting="astra_daily">
@@ -1459,7 +1470,7 @@ window.recallAutomation = (() => {
           </select></label>
           <button type="submit">${daily.enabled ? "保存时间" : "开启每日整理"}</button>
           ${daily.enabled && typeof daily.paused === "boolean" ? `<button type="button" data-setting="daily_pause">${daily.paused ? "恢复每日整理" : "暂时停跑"}</button>` : ""}
-        </form>` : ""}
+        </form>` : managedLink(d)}
       </div>
       <section id="au-daily-access"><h3>${full ? "全库授权与撤销" : "整理范围与授权"}</h3>
         <small>${full ? dailyScope : "普通整理仅将当前空间获准的证据配对交给 SOTA 复核。"}</small>
@@ -1474,6 +1485,23 @@ window.recallAutomation = (() => {
     const budget = typeof unlimited === "boolean" ? unlimited ? "每日不限额" : "已设预算" : "";
     const role = d.mode === "managed" ? roles.filter(Boolean).join(" · ") : d.mode === "paused" ? "后台已暂停" : modes[d.mode];
     return [role,budget].filter(Boolean).join(" · ");
+  }
+  // Only the overview is mounted by default. Each link keeps its existing
+  // hash and loads its own editable snapshot after navigation.
+  function settingsIndex(d, unlimited, advanced) {
+    const link = (key, title, hint) => `<button type="button" data-cmd="route ${key}">
+      <strong>${title}</strong><small>${esc(hint)}</small>${I("ChevronRight")}</button>`;
+    const daily = d.daily;
+    const schedule = integer(daily?.hour) && daily.hour <= 23 ? dailyClock(daily,d.mode,false) : "计划待核对";
+    const roles = `SOTA 规划（${modelState(d,"astra")}） · Flash 执行（${modelState(d,"flash")}） · 本地向量检索`;
+    return `<div class="settings-index">
+      ${link("writing","采集与入库策略",window.recallLearning?.policySummary?.(d) || "入库策略待核对")}
+      ${link("daily","每日整理",schedule)}
+      ${link("sota","模型与审核",roles)}
+      ${link("retrieval","智能检索",lookupSummary(d))}
+      ${link("limits","用量与预算",typeof unlimited !== "boolean" ? "预算待核对" : unlimited ? "每日不限额" : "已设预算")}
+      ${link("advanced","归档与维护",advanced || "复核周期、私人归库与档案")}
+    </div>`;
   }
   function settingsView(d, extra = {}) {
     if (!d) return '<div class="au-settings"><small role="status" tabindex="-1">暂时无法读取后台整理状态，请刷新。</small></div>';
@@ -1491,17 +1519,17 @@ window.recallAutomation = (() => {
     const hint = activeMode(d) ? `${scope}${excluded ? `，${count(excluded)} 个连接已单独关闭` : ""}。设备和项目的例外设置优先。` : modeDetail(d);
     const advanced = [
       a?.error && "档案同步未完成", d.filing?.rules?.length && `${count(d.filing.rules.length)} 条归库规则`,
-      a?.enabled && "已启用归档", d.mode === "legacy" && "旧版计划"
+      a?.enabled && "已启用归档"
     ].filter(Boolean).join(" · ");
-    return `<div class="au-settings au-controls">${statusLine}
-      <section class="au-setting-row settings-global"><div><h3>全局模式 · ${modes[d.mode]}</h3>
+    const globalRow = `<section class="au-setting-row settings-global"><div><h3>全局模式 · ${modes[d.mode]}</h3>
         <small>${esc(hint)}</small>
         ${!write ? "<small>无法核对设置版本，请刷新后再修改。</small>" : ""}
       </div><div class="au-actions">
         ${write && typeof d.suspended === "boolean" && (resume || d.mode !== "paused") ?
           `<button type="button" data-setting="suspend">${resume ? "恢复" + modes[resume] : "暂停后台"}</button>` : ""}
-        ${!d.suspended ? action("切换模式","automation","SlidersHorizontal","action") : ""}
-      </div></section>
+        ${!d.suspended ? action("模式与授权","automation","SlidersHorizontal","action") : ""}
+      </div></section>`;
+    const body = extra.overview ? settingsIndex(d,extra.unlimited,advanced) : `
       ${window.recallLearning?.settingsView?.(d,write) || "<section><h3>自动入库策略</h3><small>暂时无法读取，请刷新设置。</small></section>"}
       ${strongReview(d,write)}
       ${dailySettings(d,write)}
@@ -1524,8 +1552,8 @@ window.recallAutomation = (() => {
           "副本保存在 Recall 服务器 的私人目录，关闭归档时会清理副本并保留原记忆。"}</small></div>
         ${write && a.available && (a.enabled || editing) && typeof a.enabled === "boolean" ? `<button type="button" ${a.enabled ? 'class="au-revoke"' : ""} data-setting="archive">${a.enabled ? "关闭并清理副本" : "启用档案"}</button>` : ""}
       </section></section>` : ""}
-      ${extra.maintenance || ""}${extra.plans || ""}`)}
-    </div>`;
+      ${extra.maintenance || ""}${extra.plans || ""}`)}`;
+    return `<div class="au-settings au-controls">${statusLine}${globalRow}${body}</div>`;
   }
   // Consent binds to this mounted view and its exact settings version. Never
   // replay an ambiguous write or preserve stale permissions after a conflict.

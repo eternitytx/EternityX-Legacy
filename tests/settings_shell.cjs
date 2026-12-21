@@ -89,7 +89,7 @@ async function check(browser, theme) {
   const tab = key => loc(`#settingsNav [data-cmd="route ${key}"]`);
   const current = async key => {
     await loc(`#settingsNav [data-cmd="route ${key}"][aria-current=page]`).waitFor();
-    assert.equal(await loc("#settingsNav button").count(), 9);
+    assert.equal(await loc("#settingsNav button").count(), 4);
     assert.equal(await loc("#rail [aria-current=page].ws-user").count(), 1);
     const {x,width} = await loc("#settingsNav").boundingBox();
     assert.equal(await loc("#page").evaluate(n => n.scrollWidth - n.clientWidth), 0);
@@ -103,16 +103,27 @@ async function check(browser, theme) {
   try {
     await page.goto(origin + "#assistant");
     await loc("#ac-query").waitFor();
-    assert.equal(await loc("#rail [data-cmd='route chat'][aria-current]").count(), 1);
+    assert.equal(await loc("#rail [data-cmd='route home'][aria-current]").count(), 1);
     assert.equal(await loc("#rail [data-cmd='route clients'], #rail [data-cmd='route plans']").count(), 0);
     await loc("#rail .ws-user").click();
     const initial = await current("settings");
-    await loc("#settingsWriting").waitFor();
+    const links = loc(".settings-index button");
+    await links.first().waitFor();
+    assert.deepEqual(await links.evaluateAll(rows=>rows.map(n=>n.dataset.cmd)),
+      ["writing","daily","sota","retrieval","limits","advanced"].map(k=>"route "+k));
+    assert.match(await links.nth(0).innerText(),/按置信度入库/);
+    assert.match(await links.nth(1).innerText(),/03:00/);
+    assert.match(await links.nth(2).innerText(),/SOTA 规划.*Flash 执行/);
+    await shot("index");
     await tab("settings").focus();
     await page.keyboard.press("ArrowDown");
-    assert(await tab("sota").evaluate(n=>document.activeElement===n));
-    await page.keyboard.press("Enter");
-    await current("sota");
+    assert(await tab("clients").evaluate(n=>document.activeElement===n));
+    await links.first().click();
+    await loc("#settingsWriting").waitFor();
+    assert(!await loc("[name=threshold]").isVisible());
+    await loc("#agentConsole .ac-meta button").click();
+    await links.nth(2).click();
+    await current("settings");
     await loc("#settingsSota").waitFor();
     assert.equal(await loc("#settingsBody .settings-row").count(),0);
     assert.equal(await loc("#settingsBody .settings-fold[open]").count(), 0);
@@ -148,8 +159,8 @@ async function check(browser, theme) {
     await loc("#change-member-password").click();
     await loc("#member-password").waitFor();
     await page.keyboard.press("Escape");
+    await loc("#settingsAccount .local-models summary").click();
     await loc("#settingsAccount .local-models dl").waitFor();
-    assert.equal(await loc("#settingsAccount details").count(),0);
     await loc("#settingsAccount [data-cmd=spacesDialog]").click();
     await loc("#modal .spaces").waitFor();
     await page.keyboard.press("Escape");
@@ -189,7 +200,7 @@ async function check(browser, theme) {
     }
     await page.goto(origin+"#plans");
     await loc("#settingsPlans").waitFor();
-    await current("advanced");
+    await current("settings");
     await page.goto(origin+"#limits");
     await loc("#settingsLimits").waitFor();
     assert(await loc("#ac-limits [name=unlimited]").isChecked());

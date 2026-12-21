@@ -39,7 +39,7 @@ async function exercise(browser) {
     await page.screenshot({ path: path.join(process.env.AGENT_OUT, "preview-" + access + "-" + name + ".png") });
   };
   for (const theme of ["a", "b"]) {
-    await page.locator('[data-cmd="setTheme ' + theme + '"]').first().click();
+    await page.evaluate(t => setTheme(t), theme);
     await open.waitFor();
     await snap(theme + "-history");
     await open.click();

@@ -142,7 +142,8 @@ window.agentConsole = function (initial = "", startSection = "ask") {
         <button type="button" data-cmd="route chat">${I("ArrowLeft")}记忆问答</button>
         ${button("curator", "整理与审核", "Layers")}</div>` :
       section === "private" ? `<div class="ac-meta"><button type="button" data-cmd="route privacy">${I("ArrowLeft")}隐私与例外</button>
-        ${button("refresh", "刷新", "RotateCcw")}</div>` : "";
+        ${button("refresh", "刷新", "RotateCcw")}</div>` :
+      panel ? `<div class="ac-meta"><button type="button" data-cmd="route settings">${I("ArrowLeft")}自动记忆</button></div>` : "";
     root.innerHTML = `${back}
     <div class="ac-error" role="alert"></div><div class="ac-main"></div>`;
   }
@@ -158,8 +159,8 @@ window.agentConsole = function (initial = "", startSection = "ask") {
     if (state?.config_error) error("云端绑定校验失败，请检查 Recall 服务器 上的加密配置。本地功能仍可用。");
     if (section === "ask" && result) showResults();
     if (section === "private") privacyRows();
-    if (section==="jobs") {
-      const pageId=["settingsMaintenance","settingsPlans"].includes(panel) ? "settingsAdvanced" : panel || "settingsWriting";
+    if (section==="jobs" && panel) {
+      const pageId=["settingsMaintenance","settingsPlans"].includes(panel) ? "settingsAdvanced" : panel;
       for (const node of root.querySelectorAll(".au-controls > section, .ac-col > .settings-row")) {
         if (node.id!==pageId && !(pageId==="settingsWriting" && node.matches(".settings-global"))) node.remove();
       }
@@ -273,6 +274,7 @@ window.agentConsole = function (initial = "", startSection = "ask") {
     return `${settingsEditor()}${window.recallSettings.privacyLinks(automation)}`;
   }
   function jobsView() {
+    if (!panel && automation) return settingsEditor({overview:true,unlimited:state?.limits?.unlimited});
     const paused = automation?.mode === "paused";
     const maintenance = typeof state?.watch === "boolean" ? `
       <section class="mg-part" id="settingsMaintenance"><h3>本地维护</h3>

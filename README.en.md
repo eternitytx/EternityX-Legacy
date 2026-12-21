@@ -17,7 +17,7 @@ You scheduled a review for Thursday in Codex, then moved it to Friday. Open a ne
 
 Recall is a self-hosted memory service. Give each client its own credential for the same identity and project. Both can retrieve the current decision. Open the version history in Studio to see the original Thursday schedule.
 
-![Recall Studio showing the revised Friday review, its source, visibility, version number and a related checklist.](docs/recall-studio.png)
+![Recall Studio showing the revised Friday review, its source, visibility and version number.](docs/recall-studio.png)
 
 *The conversation is illustrative. The screenshot shows a real Studio instance with fictional project data. The interface and detailed guides are primarily in Chinese.*
 

@@ -716,6 +716,12 @@ function related(n) {
       m.id !== n.id && (m.related.includes(n.id) || n.related.includes(m.id)),
   );
 }
+function memoryViews(selected) {
+  return `<div class="memory-views" role="group" aria-label="记忆视图">
+    ${[["list","列表","List"],["map","图谱","Waypoints"],["atlas","目录","Layers"]].map(([key,name,icon]) =>
+      `<button data-cmd="route ${key}" aria-pressed="${selected === key}">${I(icon)}${name}</button>`).join("")}
+  </div>`;
+}
 function heading() {
   let info =
     view === 0
@@ -724,12 +730,9 @@ function heading() {
         ? store.notes.length + " 条记忆"
         : "最近 " + store.calls.length + " 次检索";
   const drafts = store.notes.filter(n => n.status === "draft").length;
-  const switcher = view < 2 ? `<div class="memory-views" role="group" aria-label="记忆视图">
-    ${[["list","列表","List"],["map","图谱","Waypoints"],["atlas","目录","Layers"]].map(([key,name,icon]) =>
-      `<button data-cmd="route ${key}" aria-pressed="${workspace.current === key}">${I(icon)}${name}</button>`).join("")}
-  </div>` : "";
+  const switcher = view < 2 ? memoryViews(workspace.current) : "";
   return `<div class="heading"><div><h1>${navNames[view]}<small>${info}</small></h1></div>
- <div class="row">${switcher}${view !== 1 && drafts ? action(drafts + " 条待确认", "toStatus draft", "Inbox", "action") : ""}${btn("RotateCcw", "刷新", "reloadData")}</div></div>`;
+ <div class="row">${switcher}${view === 0 && drafts && !store.decisions?.delegated ? action(drafts + " 条待确认", "toStatus draft", "Inbox", "action") : ""}${btn("RotateCcw", "刷新", "reloadData")}</div></div>`;
 }
 async function reloadData() {
   try {
@@ -827,8 +830,8 @@ function dismiss() {
   }
   render(true);
 }
-function item(n, extra = "") {
-  return `<button class="item" data-cmd="jumpGraph ${n.id}">${dot(n)}<span class="truncate">${esc(n.title)}</span><small>${esc(extra || kinds[n.kind])}</small>${I("ChevronRight")}</button>`;
+function item(n, extra = "", command = "jumpGraph") {
+  return `<button class="item" data-cmd="${command} ${esc(n.id)}">${dot(n)}<span class="truncate">${esc(n.title)}</span><small>${esc(extra || kinds[n.kind])}</small>${I("ChevronRight")}</button>`;
 }
 function groups(cards) {
   const counts = new Map();
@@ -1030,14 +1033,12 @@ function details() {
         ["成员", store.user],
         ["生效记忆", cards.length + " 条"],
         ["项目共享", sh.length + " 条"],
-        ["已授权客户端", store.clients.length + " 个"],
-        ["本地向量", store.dimensions + " 维"],
       ]) +
       `<section class="block"><h3>记忆分类</h3>${
         groups(cards).map(({ kind, count }) =>
           `<button class="item" data-cmd="openCategory ${kind}">${dot({ kind })}<span>${kinds[kind]}</span><small>${count} 条</small>${I("ChevronRight")}</button>`
         ).join("") || '<p class="muted">暂无生效记忆</p>'
-      }</section>${action("管理客户端接入", "clients", "Cable", "linkwide")}`
+      }</section>${action("查看项目", "route projects", "FolderOpen", "linkwide")}`
     );
   }
   const owner = n.owner === store.user,
@@ -2908,7 +2909,20 @@ async function restoreNote(id, restore) {
     }
   }
 }
-function searchDialog() {
+function openMemoryQuestion(question = "") {
+  if (question.length > 400) return notice("问题最多 400 字，请缩短后再提问。");
+  window.recallDesk("chat", { query: question });
+}
+function openRecent(id) {
+  const note = noteFor(id);
+  if (!note || note.status !== "active") return notice("这条记忆已变更，请刷新后查看。");
+  view = 1;
+  query = "";
+  jump(id);
+  remember();
+  $("#memory .entry.on")?.scrollIntoView({block:"nearest"});
+}
+function searchDialog(initial = "") {
   popup(
     "检索生效记忆",
     `<form id="lookup"><div class="row"><input type="search" name="query" aria-label="检索关键词" maxlength="2000" required autocomplete="off" placeholder="输入关键词或一句话"><button type="submit" class="primary">检索</button></div></form>${archiveTotal() ? action("查阅历史资料", "libraryDialog", "Files", "linkwide") : ""}<div id="found"></div>`,
@@ -2918,19 +2932,23 @@ function searchDialog() {
   ask.type = "button";
   ask.className = "linkwide";
   ask.innerHTML = I("MessageSquareText") + "问记忆，核对来源";
-  ask.onclick = () => window.agentConsole($("#lookup input").value.slice(0, 400));
+  ask.onclick = () => openMemoryQuestion($("#lookup input").value);
   $("#lookup").after(ask);
   task("#lookup", async (values, form) => {
     const d = await api("search", values);
     await refresh();
     if (!form.isConnected) return;
     $("#found").innerHTML =
-      d.items.map((n) => item(n, n.keyword ? "词项与向量" : "向量")).join("") ||
+      d.items.map((n) => item(n, n.keyword ? "词项与向量" : "向量", "openRecent")).join("") ||
       '<p class="muted">没有匹配的生效记忆。</p>';
     $("#found").addEventListener("click", (e) => {
       if (e.target.closest("button")) modal.close();
     });
   });
+  if (initial.trim()) {
+    $("#lookup input").value = initial;
+    $("#lookup").requestSubmit();
+  }
 }
 function preferences() {
   workspace.navigate("account");
@@ -3271,6 +3289,7 @@ const commands = {
   agentDialog: () => openCurator(),
   libraryDialog: () => libraryDialog(),
   searchDialog,
+  openRecent,
   reloadData,
   dismiss,
   backProject,

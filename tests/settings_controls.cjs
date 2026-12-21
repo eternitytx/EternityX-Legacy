@@ -193,7 +193,7 @@ async function main(){
     assert.equal(data.roles.astra.slot,"flash"); assert.equal(data.roles.flash.slot,"astra");
     assert(data.sota.automatic && data.sota.drafts);
     await p.setViewportSize({width:1366,height:900});
-    await loc(".au-settings [data-cmd=automation]").click();
+    await loc(".settings-global [data-cmd=automation]").click();
     await loc(".au-preview h3").waitFor();
     const all=loc('#modal [name=allSources]');
     assert(await all.evaluate(el=>el.indeterminate));
@@ -216,6 +216,7 @@ async function main(){
     await save(daily); assert.equal(data.daily.hour,4); assert(data.daily.paused&&data.daily.full_read);
     await save(pause); assert(data.daily.active);
     await visible("settingsWriting");
+    await loc("#au-learning-advanced summary").click();
     await loc("#au-learning-advanced input").waitFor();
     await loc("[name=threshold]").fill("96");
     await shot("policy"); await save("[data-setting=learning_policy]");

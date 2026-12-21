@@ -194,7 +194,7 @@ async function test(browser, theme, mode, width) {
   await page.route("**/*", async (route) => {
     const req = route.request(),
       uri = new URL(req.url()).pathname;
-    if (/^\/(?:index\.html|(?:app|branches|workspace|base|desk|control|agent|automation)\.(?:css|js))?$/.test(uri))
+    if (/^\/(?:index\.html|[a-z]+\.(?:css|js))?$/.test(uri))
       return route.fulfill({ path: path.join(__dirname, "../studio", uri === "/" ? "index.html" : uri) });
     const key = web ? uri : uri.replace(/^\/v1/, "");
     const reply = (json, status = 200) => route.fulfill({ json, status });
@@ -362,7 +362,13 @@ async function test(browser, theme, mode, width) {
     await wait();
   }
   async function nav(k) {
-    const group = {home:"desk", jobs:"desk", stats:"desk", events:"desk", graph:"atlas", life:"atlas", share:"conflicts", policy:"conflicts", access:"conflicts"}[k] || k;
+    if (k === "atlas" || k === "events") {
+      await navigate(page, k === "atlas" ? "atlas" : "desk");
+      if (k === "events") await loc('#dkPanel [data-value="events"]').click();
+      await wait();
+      return;
+    }
+    const group = {home:"desk", jobs:"desk", stats:"desk", graph:"atlas", life:"atlas", share:"conflicts", policy:"conflicts", access:"conflicts"}[k] || k;
     if (!(await loc('#desk nav [data-value="' + k + '"]').count())) await navigate(page,group);
     await loc('#desk nav [data-value="' + k + '"]').click();
     await wait();
@@ -397,6 +403,14 @@ async function test(browser, theme, mode, width) {
     await page.goto((web ? "https" : "http") + "://studio.invalid/#desk");
     await wait();
     await shot("home");
+    assert.deepEqual(await loc("#desk nav [data-value]").evaluateAll(
+      nodes => nodes.map(n => n.dataset.value)), ["home", "learning", "jobs", "stats"]);
+    for (const key of ["reviews","conflicts","batches","calls","curator"]) {
+      assert(await loc(`#dkPanel [data-cmd="route ${key}"]`).isVisible(), key);
+    }
+    const runtime = loc(".dk-runtime summary");
+    assert.equal(await loc(".dk-diagnostics").isVisible(), false);
+    await runtime.click();
     const home = await loc("#dkPanel").innerText();
     for (const word of [
       "1.0",
@@ -413,6 +427,7 @@ async function test(browser, theme, mode, width) {
     delete info.health;
     await click("refresh");
     await page.getByText("从第一条记忆开始").waitFor();
+    await runtime.click();
     assert.equal(await page.getByText("暂无调用状态", { exact: true }).count(), 2);
     await page.getByText("待服务启动").waitFor();
     await shot("empty");
@@ -422,6 +437,7 @@ async function test(browser, theme, mode, width) {
       astra: { configured: true, status: "interrupted", last: now },
     };
     await click("refresh");
+    await runtime.click();
     await page.getByText("未配置", { exact: true }).waitFor();
     await page.getByText(/上次调用中断/).waitFor();
     await page.getByText("已关闭", { exact: true }).waitFor();
@@ -449,7 +465,16 @@ async function test(browser, theme, mode, width) {
     await page.getByText("核对目录", { exact: true }).waitFor();
     await click("finish");
     assert.equal(last("goal.finish").id, "g2");
+    const query = "核对 <script> 归档规则";
+    await page.evaluate(query => window.recallDesk("chat", {query}), query);
+    await wait();
+    assert.equal(await loc("textarea[name=query]").inputValue(), query);
+    assert.equal(await loc("#dkPanel script").count(), 0);
+    assert.equal(last("consult"), undefined);
+    assert(!calls.some(c => c.key.endsWith("/ask")));
+    assert(!page.url().includes(encodeURIComponent(query)));
     await nav("atlas");
+    assert.equal(await loc(".memory-views button").count(), 3);
     await loc("[data-d=directory][data-value=sub]").click();
     await shot("atlas");
     await f("rename").locator("input").fill("新目录");
@@ -483,7 +508,7 @@ async function test(browser, theme, mode, width) {
     await click("resolve");
     assert.deepEqual(last("evolution.resolve"), { op: "evolution.resolve", id: "edge0", winner: a.id });
     await nav("life");
-    await loc("#desk .dk-box summary").click();
+    await loc("#desk .dk-box summary").filter({hasText:"演化历史与撤销"}).click();
     await click("undoEvolution");
     assert.equal(last("evolution.undo").id, "event");
     await loc("[data-form=layer] select").first().selectOption("L2");

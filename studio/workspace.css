@@ -5,7 +5,7 @@ body #app:has(#shell) {
   min-height: 0;
 }
 #shell {
-  --rail: 218px;
+  --rail: 192px;
   --pad: clamp(22px, 3vw, 48px);
   display: grid;
   height: 100%;
@@ -92,13 +92,6 @@ body #app:has(#shell) {
   overscroll-behavior: contain;
   padding: 8px 12px 16px;
 }
-#rail nav h2 {
-  color: var(--sub);
-  font-size: 12px;
-  font-weight: 550;
-  margin: 17px 12px 5px;
-  letter-spacing: 0.045em;
-}
 #rail nav button,
 .ws-user {
   justify-content: flex-start;
@@ -120,7 +113,6 @@ body #app:has(#shell) {
   font-weight: 600;
   background: var(--tint);
 }
-#rail nav small,
 .ws-user span {
   margin-left: auto;
   color: var(--sub);
@@ -260,7 +252,7 @@ body #app:has(#shell) {
   background: var(--bg);
 }
 .ws-home {
-  max-width: 1440px;
+  max-width: 1100px;
 }
 .ws-welcome {
   display: flex;
@@ -268,16 +260,61 @@ body #app:has(#shell) {
   gap: 16px;
   margin-bottom: 24px;
 }
-.ws-welcome > div {
-  margin-right: auto;
-  min-width: 0;
+.ws-welcome .muted { margin-right: auto; }
+.ws-welcome button { color: var(--sub); }
+#wsLookup {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px 8px 18px;
+  border-radius: 14px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: 0 2px 6px var(--shadow);
 }
-.ws-welcome p {
-  margin-top: 5px;
+#wsLookup:focus-within { border-color: var(--accent); }
+#wsLookup > .ic { color: var(--sub); width: 20px; height: 20px; }
+#wsLookup input {
+  flex: 1;
+  min-width: 0;
+  font-size: 16px;
+  padding: 8px;
+  background: transparent;
+  border: none;
+  outline: none;
+  box-shadow: none;
+}
+#wsLookup button {
+  flex: none;
+  padding: 0 14px;
+  min-height: 38px;
+}
+#wsMode {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 14px;
+  align-items: center;
+  min-height: 34px;
+  margin: 8px 0 22px;
+  font-size: 13px;
   color: var(--sub);
 }
-.ws-welcome button {
-  flex: none;
+#wsMode button { min-height: 32px; gap: 6px; padding: 0 4px; }
+#wsMode .ic { width: 15px; height: 15px; }
+#wsMode [data-setting] { margin-left: auto; color: var(--accent); }
+#wsDetails > summary {
+  cursor: pointer;
+  font-weight: 530;
+  color: var(--sub);
+  padding: 18px 0;
+}
+#wsDetails > summary:hover { color: var(--accent); }
+@media (max-width: 580px) {
+  #wsLookup { padding: 6px; gap: 4px; }
+  #wsLookup .ic { display: none; }
+  #wsLookup button { padding: 0 9px; }
+  #wsMode { gap: 0 8px; margin-bottom: 14px; }
 }
 .ws-stats,
 .ws-grid {
@@ -289,7 +326,7 @@ body #app:has(#shell) {
   margin-bottom: 20px;
 }
 .ws-grid {
-  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 .ws-stat,
 .ws-grid section {
@@ -355,23 +392,33 @@ body #app:has(#shell) {
   margin-bottom: 12px;
 }
 .ws-recent {
-  grid-row: span 2;
+  background: var(--panel);
+  padding: 4px 22px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
 }
-.ws-recent > button {
-  width: 100%;
+.ws-recent .split { min-height: 52px; }
+.ws-recent h2 { font-size: 17px; font-weight: 620; }
+.ws-recent .action { font-size: 13px; min-height: 34px; }
+.ws-recent .action .ic { order: 1; width: 15px; }
+.ws-change {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  border-top: 1px solid var(--line);
+}
+.ws-change > button:first-child {
+  flex: 1;
+  min-width: 0;
   justify-content: flex-start;
   text-align: left;
   gap: 14px;
-  padding: 14px 0;
-  border-radius: 0;
+  padding: 13px 0;
 }
-.ws-recent > button + button,
-#wsService button + button {
-  border-top: 1px solid var(--line);
-}
+#wsService button + button { border-top: 1px solid var(--line); }
 .ws-recent .truncate {
   font-size: 15px;
-  font-weight: 530;
+  font-weight: 550;
   min-width: 0;
   flex: 1;
 }
@@ -381,19 +428,9 @@ body #app:has(#shell) {
   text-overflow: ellipsis;
   overflow: hidden;
 }
-.ws-recent time {
-  margin-left: auto;
-  white-space: nowrap;
-  font-size: 12px;
-}
-.ws-recent .typeicon {
-  width: 36px;
-  height: 36px;
-}
-.ws-recent .zero {
-  height: auto;
-  padding: 38px 0;
-}
+.ws-recent time { margin-left: auto; white-space: nowrap; font-size: 12px; }
+.ws-recent .typeicon { width: 36px; height: 36px; }
+.ws-recent .zero { height: auto; padding: 38px 0; }
 .ws-distribution {
   display: grid;
   grid-template-columns: minmax(0, 1.15fr) minmax(106px, 1fr);
@@ -452,7 +489,7 @@ body #app:has(#shell) {
   padding: 0;
 }
 #wsService button:hover,
-.ws-recent > button:hover {
+.ws-change > button:first-child:hover {
   color: var(--accent);
   background: transparent;
 }
@@ -547,9 +584,6 @@ body #app:has(#shell) {
     margin-bottom: 16px;
     gap: 8px;
   }
-  .ws-welcome p {
-    font-size: 13px;
-  }
   .ws-welcome h1,
   .ws-title h2 {
     font-size: 21px;
@@ -592,21 +626,12 @@ body #app:has(#shell) {
     padding: 0 10px;
     gap: 6px;
   }
-  #shell header .tabs {
-    margin: 0;
-    flex: none;
-  }
-  #shell header .tabs button {
-    font-size: 12px;
-    min-width: 0;
-    padding: 0 7px;
-  }
   #shell .crumb-project .ic {
     display: none;
   }
-  .ws-recent > button {
-    gap: 9px;
-  }
+  .ws-recent { padding-inline: 12px; }
+  .ws-change, .ws-change > button:first-child { gap: 8px; }
+  .ws-change:has(.action) time { display: none; }
   #memory .heading h1 small {
     display: none;
   }
@@ -623,9 +648,6 @@ body #app:has(#shell) {
   }
   .ws-stat {
     padding: 12px 10px;
-  }
-  .ws-welcome .primary {
-    padding: 0 10px;
   }
   #page .dk-head button {
     padding: 0 4px;
@@ -805,7 +827,7 @@ body #app:has(#shell) {
 #legacyClients > summary { color: var(--accent); cursor: pointer; }
 #legacyClients[open] > summary { margin-bottom: 14px; }
 
-/* Overview: keep the inbox and learning activity above diagnostics. */
+/* Expanded overview and actionable draft notices. */
 .ws-home .ws-welcome { margin-bottom: 20px; }
 .ws-home .ws-inbox {
   display: flex;
@@ -956,24 +978,9 @@ body.b.light #shell { --accent: #195fc1; --tint: #e4efff; }
 }
 #rail .brand span { font-size: 15px; letter-spacing: -.02em; }
 #rail .ws-brand { padding-inline: 22px 12px; }
-#rail nav h2 { font-size: 12px; margin-block: 23px 7px; }
-#rail nav button { border-radius: 8px; margin-block: 1px; }
-#rail nav small {
-  font-size: 12px;
-  font-variant-numeric: tabular-nums;
-  font-weight: 500;
-}
-#rail nav .dest-reviews small {
-  background: var(--accent);
-  color: var(--panel);
-  min-width: 21px;
-  padding: 1px 6px;
-  border-radius: 7px;
-}
-.ws-children:not([hidden]) { margin: 2px 0 4px 21px; border-left:1px solid var(--line); padding-left:9px; }
-#rail nav .ws-children button { font-size:13px; padding-inline:10px; color:var(--sub); gap:9px; min-height:35px; }
-#rail nav .ws-children .ic { width:15px; }
-#rail nav .ws-children [aria-current] { color:var(--accent); }
+#rail nav button { border-radius: 8px; margin-block: 4px; min-height: 42px; }
+#shell .ws-return { font-size:14px; white-space:nowrap; flex:none; color:var(--accent); }
+#shell .ws-return::before { content:"/"; margin-right:6px; color:var(--sub); }
 #shell header { background:var(--panel); }
 #shell .ws-search { color:var(--sub); border-radius:8px; }
 #shell .ws-search:hover { border-color:var(--accent); }
@@ -1019,7 +1026,6 @@ body.b.light #shell { --accent: #195fc1; --tint: #e4efff; }
   #memory .catalog { padding:10px; }
 }
 @media(max-width:1020px) {
-  #rail nav .ws-children button { min-height:42px; }
 
 }
 #dossier .milestone-title {

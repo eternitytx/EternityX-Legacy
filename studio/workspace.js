@@ -2,35 +2,26 @@
 // Only these names can appear in history. Tickets, filters and content stay out of URLs.
 const workspace = (() => {
   // Destinations remain independent hash routes, even when they share a section.
-  const groups = [
-    ["", [
-      ["home", "总览", "House"],
-      ["reviews", "待审核", "Inbox"],
-      ["batches", "SOTA 审核", "Sparkles"],
-      ["chat", "记忆问答", "MessageSquareText"],
-    ]],
-    ["内容", [
-      ["projects", "项目档案", "FolderOpen"],
-      ["list", "记忆", "List"],
-      ["map", "记忆图谱", "Waypoints"],
-      ["atlas", "记忆目录", "Layers", "graph", "life"],
-      ["library", "资料库", "Files"],
-      ["images", "图片检索", "Photo"],
-    ]],
-    ["管理", [
-      ["desk", "运行记录", "History", "learning", "jobs", "stats", "events"],
-      ["calls", "召回记录", "History"],
-      ["curator", "手动整理", "Sparkles"],
-      ["conflicts", "记忆治理", "ShieldCheck", "share", "policy", "access"],
-    ]],
+  // Keep every deep link addressable, but give each exactly one sidebar parent.
+  const entries = [
+    ["home", "首页", "House"],
+    ["list", "记忆", "List"],
+    ["projects", "项目", "FolderOpen"],
+    ["library", "资料库", "Files"],
+    ["map", "记忆图谱"],
+    ["atlas", "记忆目录", null, "graph", "life"],
+    ["images", "图片检索"],
+    ["chat", "问记忆"],
+    ["reviews", "审核记录"],
+    ["batches", "整理建议"],
+    ["desk", "全部活动", null, "learning", "jobs", "stats", "events"],
+    ["calls", "召回记录"],
+    ["curator", "手动整理"],
+    ["conflicts", "记忆治理", null, "share", "policy", "access"],
   ];
-  const sections = {
-    list: ["map", "atlas"],
-    library: ["images"],
-    desk: ["calls", "curator", "conflicts"],
-  };
-  const secondary = new Set(Object.values(sections).flat());
-  const entries = groups.flatMap(([, rows]) => rows);
+  const mainRoutes = ["home", "list", "projects", "library"];
+  const parentOf = id => ["map", "atlas"].includes(id) ? "list" :
+    id === "images" ? "library" : mainRoutes.includes(id) || id === "settings" ? id : "home";
   const memory = ["map", "list", "calls"];
   const consoleRoutes = {
     ask: "assistant",
@@ -50,6 +41,7 @@ const workspace = (() => {
   let current = "",
     pending = "",
     previousMemory = "",
+    lastView = "list",
     privacyDetail = "",
     homeRequest = 0;
   const mobile = matchMedia("(max-width: 1020px)");
@@ -58,6 +50,7 @@ const workspace = (() => {
     branches.leave(true);
     clearTimeout(timer);
     ++homeRequest;
+    lastView = "list";
     current = pending = previousMemory = privacyDetail = "";
     document.title = "Recall Studio";
     $("#app").replaceChildren();
@@ -73,6 +66,7 @@ const workspace = (() => {
       <div id="memory" hidden></div><section id="page" tabindex="-1" role="main"></section></div>`;
     // An explicit link always wins. New accounts have no saved memory view.
     const preferred = store.prefs.view;
+    lastView = preferred === 0 ? "map" : "list";
     const start = pending || (Number.isInteger(preferred) && memory[preferred]) || "home";
     pending = "";
     current = "";
@@ -96,45 +90,27 @@ const workspace = (() => {
   }
   mobile.addEventListener("change", () => menu(false));
   function destinations(parent) {
-    const total = store.notes.filter(note => note.status === "draft" && note.scope === "private" && note.owner === store.user).length;
-    function link([id, name, icon]) {
-      if (id === "reviews" && store.decisions?.delegated) name = "审核记录";
-      const count = id === "reviews" ? total : id === "library" ? archiveTotal() : 0;
-      return `<button data-cmd="route ${id}" class="dest-${id}" aria-label="${name}${count ? "，" + count + " 条" : ""}" ${parent === id ? 'aria-current="page"' : ""}>
-        ${I(icon)}<span>${name}</span>${count ? `<small>${count}</small>` : ""}</button>`;
-    }
-    function group(row) {
-      const [id, name] = row;
-      const children = sections[id];
-      if (!children) return link(row);
-      return `<div class="ws-group">
-        ${link(row)}
-        <div class="ws-children" id="links-${id}">
-          ${children.map(key => link(entry(key))).join("")}
-        </div>
-      </div>`;
-    }
-    return groups.map(([title, rows]) =>
-      (title ? `<h2>${title}</h2>` : "") + rows.filter(([id]) => !secondary.has(id)).map(group).join("")
-    ).join("");
+    return mainRoutes.map(key => {
+      const [id, name, icon] = entry(key);
+      const route = id === "list" ? lastView : id;
+      return `<button data-cmd="route ${route}" class="dest-${id}" ${parent === id ? 'aria-current="page"' : ""}>
+        ${I(icon)}<span>${name}</span></button>`;
+    }).join("");
   }
   function chrome() {
     if (!$("#shell")) return;
     paint();
-    const [parent, label] = entry(current);
+    const [id, label] = entry(current);
+    const parent = parentOf(id);
+    const activity = ["reviews","calls","curator","conflicts"].includes(id);
     document.title = (window.recallSettings.category(current) || label) + " · Recall Studio";
-    const choices = Object.entries(styles)
-      .map(
-        ([key, name]) =>
-          `<button aria-pressed="${theme === key}" class="${theme === key ? "on" : ""}" data-cmd="setTheme ${key}">${name}</button>`,
-      )
-      .join("");
     $("header").innerHTML =
       `<button id="openMenu" class="icon" aria-label="打开导航" aria-controls="rail" data-cmd="menu">${I("Menu")}</button>
       <button class="crumb-project" data-cmd="spacesDialog" title="切换项目与管理成员">${I("Folder")}<span class="truncate">${esc(store.project)}</span></button>
+      ${activity ? '<button type="button" class="ws-return" data-cmd="route desk">全部活动</button>' : ""}
+      ${id === "images" ? '<button type="button" class="ws-return" data-cmd="route library">资料库</button>' : ""}
       <span class="ws-label"><span aria-hidden="true">/</span>${label}</span><div class="fill"></div>
-      <button class="ws-search" data-cmd="searchDialog" aria-label="检索记忆 ⌘K">${I("Search")}<span>检索记忆</span><kbd>⌘ K</kbd></button>
-      ${current === "account" ? "" : `<div class="tabs" aria-label="布局" title="选择界面布局">${choices}</div>`}
+      ${current === "home" ? "" : `<button class="ws-search" data-cmd="searchDialog" aria-label="检索记忆 ⌘K">${I("Search")}<span>搜索或提问</span><kbd>⌘ K</kbd></button>`}
       <button class="primary new" aria-label="新增记忆" data-cmd="edit">${I("Plus")}<span>新增记忆</span></button>`;
     const rail = $("#rail"),
       scroll = rail.querySelector("nav")?.scrollTop;
@@ -149,6 +125,8 @@ const workspace = (() => {
   function select(key) {
     if (!entry(key)) return;
     if (key !== "home") clearTimeout(timer);
+    if (["list", "map", "atlas"].includes(key)) lastView = key;
+    if (["graph", "life"].includes(key)) lastView = "atlas";
     if (current !== key) {
       privacyDetail = current === "privacy" && ["access", "share", "projects"].includes(key) ? key : "";
       current = key;
@@ -158,7 +136,8 @@ const workspace = (() => {
   }
   function mount(key, title, body, wide = false) {
     branches.leave();
-    if (modal.open) modal.close();
+    // Search refreshes Studio state while its results dialog is still open.
+    if (modal.open && !(key === current && $("#lookup"))) modal.close();
     opened = false;
     $("#memory").hidden = true;
     $("#memory").replaceChildren();
@@ -214,11 +193,54 @@ const workspace = (() => {
     else if (memory.includes(current)) render(true);
     else chrome();
   }
+  // Match exact revisions only. Never attribute a later manual edit to a
+  // previous learning event, or offer its undo action on the newer version.
+  function recentChanges(items = []) {
+    const states = { added: "新增", updated: "更新", merged: "合并", restored: "恢复", retired: "停用", undone: "撤销" };
+    const events = new Map();
+    for (const item of items) {
+      if (/^[a-f0-9]{32}$/.test(item.id) && item.note && Object.hasOwn(states, item.status) &&
+          Number.isSafeInteger(item.revision) && !events.has(item.note)) events.set(item.note, item);
+    }
+    const rows = [];
+    for (const note of store.notes) {
+      const event = events.get(note.id);
+      const match = event && note.owner === store.user && note.scope === "private" && event.revision === note.revision;
+      if (event && event.revision > note.revision) continue;
+      if (event) events.delete(note.id);
+      if (note.status === "active" || match) {
+        rows.push({ note, event: match ? event : null, updated: note.updated });
+      }
+    }
+    // Polling may see an applied revision before the next Studio refresh.
+    for (const event of events.values()) {
+      const updated = event.updated || event.occurred_at;
+      if (Number.isFinite(Date.parse(updated))) rows.push({ event, updated });
+    }
+    return rows.sort((a, b) => b.updated.localeCompare(a.updated)).slice(0, 5).map(({ note, event, updated }) => {
+      const item = note || event;
+      const learning = event && "learning all " + event.id;
+      const open = note?.status === "active" ? "openRecent " + note.id : learning;
+      const names = window.recallDevices;
+      const source = event ? ["学习记录 · " + states[event.status], names.computer(event),
+        names.program(event) || event.client, names.agent(event)] : [note.client];
+      const info = [kinds[item.kind], ...source, scopeName(item)].filter(Boolean).join(" · ");
+      const inspect = event?.can_undo ? "查看与撤销" : event?.can_restore ? "查看与恢复" : "学习详情";
+      return `<div class="ws-change">
+        <button data-cmd="${esc(open)}">${ico(kindsIcon[item.kind] || "FileText", visualKey(item))}
+          <span class="truncate">${esc(item.title || "未命名记忆")}<small title="${esc(info)}">${esc(info)}</small></span>
+          <time>${fmt(updated)}</time>
+        </button>
+        ${event && (open !== learning || event.can_undo || event.can_restore) ? action(inspect, learning, "", "action") : ""}
+      </div>`;
+    }).join("") || empty("还没有生效的记忆", "写下第一条事实、偏好或决定。", action("新增记忆", "edit", "Plus", "action"));
+  }
   function dashboard(keep = false) {
     const y = keep ? page().scrollTop : 0;
+    const expanded = keep && $("#wsDetails")?.open;
     const notes = store.notes.filter((n) => n.status === "active");
     const drafts = store.notes.filter((n) => n.owner === store.user && n.scope === "private" && n.status === "draft");
-    const newest = drafts.reduce((last, n) =>
+    const newest = !store.decisions?.delegated && drafts.reduce((last, n) =>
       !last || n.updated > last.updated ? n : last, null);
     const shared = notes.filter((n) => n.scope === "shared").length;
     const counts = Object.entries(kinds).map(([kind, name]) => [
@@ -229,10 +251,6 @@ const workspace = (() => {
     const num = (n) => n.toLocaleString("zh-CN");
     const stat = (key, name, total, icon, detail) =>
       `<button data-cmd="${key}" class="ws-stat"><span>${I(icon)}${name}</span><strong>${num(total)}</strong><small>${detail}</small></button>`;
-    const recent = notes
-      .slice()
-      .sort((a, b) => b.updated.localeCompare(a.updated))
-      .slice(0, 6);
     const colors = [
       "var(--s)",
       "var(--d)",
@@ -254,16 +272,25 @@ const workspace = (() => {
       .join("");
     mount(
       "home",
-      "空间总览",
+      "首页",
       `<div class="ws-home">
-      <div class="ws-welcome"><div><h1>空间总览</h1><p>${esc(store.project)} · 当前身份 ${esc(store.user)}</p></div>
-      ${btn("RotateCcw", "刷新", "reloadData")}${action("问记忆", "route chat", "MessageSquareText", "primary")}</div>
-      <div class="ws-inbox${newest ? " pending" : ""}">
-        ${I("Inbox")}
-        <div><h2>${store.decisions?.delegated ? "Astra 自动终审 · " + (newest ? num(drafts.length) + " 条草稿处理中" : "无需人工审核") : newest ? num(drafts.length) + " 条草稿待审核" : "暂无待审核草稿"}</h2>
-        ${newest ? `<p class="truncate">最近一条 · ${esc(newest.title || "未命名草稿")}</p>` : ""}</div>
-        ${action(store.decisions?.delegated ? "查看决定" : newest ? "开始审核" : "查看审核", "route reviews", "ArrowRight", newest ? "primary" : "action")}
-      </div>
+      <div class="ws-welcome"><h1>最近记忆</h1>
+        ${action(num(notes.length) + " 条已生效", "toStatus active", "", "muted")}
+        ${btn("RotateCcw", "刷新", "reloadData")}</div>
+      <form id="wsLookup" role="search">
+        ${I("Search")}<input type="search" placeholder="搜索记忆或输入问题" aria-label="搜索记忆或输入问题" autocomplete="off" maxlength="2000">
+        <button type="submit" value="search" class="primary">搜索</button>
+        <button type="submit" value="ask">${I("MessageSquareText")}问记忆</button>
+      </form>
+      <div id="wsMode">正在读取后台状态…</div>
+      ${newest ? `<div class="ws-inbox pending">${I("Inbox")}
+        <div><h2>${num(drafts.length)} 条草稿待审核</h2><p class="truncate">${esc(newest.title || "未命名草稿")}</p></div>
+        ${action("开始审核", "route reviews", "ArrowRight", "action")}</div>` : ""}
+      <section class="ws-recent" aria-label="最近变化">
+        <div class="split"><h2>最近变化</h2>${action("全部活动", "route desk", "ArrowRight", "action")}</div>
+        <div id="wsChanges">${recentChanges()}</div>
+      </section>
+      <details id="wsDetails"><summary>整理进展与统计</summary>
       <div id="wsAutomation" aria-label="学习与整理进展">正在核对授权和学习记录…</div>
       <div class="ws-stats">
         ${stat("toStatus active", "生效记忆", notes.length, "Layers", num(shared) + " 条项目共享")}
@@ -271,14 +298,19 @@ const workspace = (() => {
         ${stat("route library", "资料库", archiveTotal(), "Files", "按主题与子类浏览")}
         ${stat("route clients", "已授权凭证", store.clients.length, "Cable", "查看客户端权限")}
       </div>
-      <div class="ws-grid"><section class="ws-recent"><div class="split"><h2>最近生效与更新</h2>${action("全部记忆", "toStatus active", "ArrowRight", "action")}</div>
-      ${recent.map((n) => `<button data-cmd="jumpGraph ${esc(n.id)}">${ico(kindsIcon[n.kind], visualKey(n))}<span class="truncate">${esc(n.title)}<small>${esc(kinds[n.kind])} · ${esc(n.client)} · ${scopeName(n)}</small></span><time>${fmt(n.updated)}</time></button>`).join("") || empty("还没有生效的记忆", "写下第一条事实、偏好或决定。", action("新增记忆", "edit", "Plus", "action"))}
-      </section><section class="ws-kinds"><div class="split"><h2>记忆分布</h2>${action("查看图谱", "route map", "Waypoints", "action")}</div>
+      <div class="ws-grid"><section class="ws-kinds"><div class="split"><h2>记忆分布</h2>${action("查看图谱", "route map", "Waypoints", "action")}</div>
         <div class="ws-distribution"><div class="ws-ring"><svg aria-hidden="true" viewBox="0 0 120 120" stroke-width="14" fill="none"><circle cx="60" cy="60" r="49" stroke="var(--line)"/>${ring}</svg><strong>${num(notes.length)}</strong></div>
         <div>${counts.map(([kind, name, n], i) => `<button data-cmd="openCategory ${kind}" ${n ? "" : "disabled"}><i style="background:${colors[i]}"></i>${name}<b>${num(n)}</b></button>`).join("")}</div></div>
-      </section><section class="ws-running"><div class="split"><h2>服务状态</h2>${action("后台整理", "route desk", "ArrowRight", "action")}</div><div id="wsService" role="status">正在读取…</div></section></div></div>`,
+      </section><section class="ws-running"><div class="split"><h2>服务状态</h2>${action("后台整理", "route desk", "ArrowRight", "action")}</div><div id="wsService" role="status">正在读取…</div></section></div></details></div>`,
       true,
     );
+    $("#wsDetails").open = !!expanded;
+    $("#wsLookup").onsubmit = e => {
+      e.preventDefault();
+      const query = e.currentTarget.querySelector("input").value.trim();
+      if (e.submitter?.value === "ask") openMemoryQuestion(query);
+      else searchDialog(query);
+    };
     page().scrollTop = y;
     pollService();
   }
@@ -302,44 +334,82 @@ const workspace = (() => {
       progress.prepend(heading);
     }
   }
+  function showOverview(data) {
+    const bar = $("#wsMode"), section = $("#wsAutomation"), node = $("#wsService"), changes = $("#wsChanges");
+    const { mode, worker, exceptions, suspended, resume_mode: resume } = data;
+    const modes = { paused: "后台已暂停", managed: "智能托管", local: "仅本地", legacy: "沿用旧设置" };
+    const count = data.connections.filter(c => c.effective).length;
+    const learning = mode === "paused" ? "自动学习已暂停" : !exceptions.capture ? "采集已关闭" :
+      count ? count + " 个连接可采集" : "暂无可采集连接";
+    const grants = data.providers.filter(p => p.authorized).length;
+    const cloud = mode === "paused" || mode === "local" ? "后台不外发" :
+      mode === "legacy" ? "云端按单项授权" : grants ? "托管已授权 " + grants + " 个模型" : "托管模型未授权";
+    const canSuspend = /^[a-f0-9]{64}$/.test(data.settings_version) && (mode === "paused"
+      ? suspended === true && ["legacy", "managed", "local"].includes(resume)
+      : suspended === false);
+    if (!bar.contains(document.activeElement) || bar.querySelector(":disabled")) {
+      bar.innerHTML = `${action(modes[mode], "route settings", "SlidersHorizontal")}
+        ${action(learning, exceptions.capture ? "route clients" : "route settings")}${action(cloud, "route privacy", "ShieldCheck")}
+        ${!data.connections.length ? action("添加设备", "route clients", "Plus", "action") : ""}
+        ${canSuspend ? `<button data-setting="suspend">${suspended ? "恢复后台" : "暂停后台"}</button>` : ""}`;
+      const toggle = bar.querySelector("[data-setting]");
+      if (toggle) toggle.onclick = async () => {
+        const live = () => toggle.isConnected && current === "home";
+        ++homeRequest;
+        clearTimeout(timer);
+        toggle.disabled = true;
+        try {
+          const result = await window.recallAutomation.changeSetting(data, toggle, live);
+          if (!live() || !result) return;
+          notice(result.message);
+          if (result.data) showOverview(result.data);
+          else overviewFailure(result.message);
+        } catch {
+          if (live()) overviewFailure("无法确认后台状态，请刷新核对。");
+        } finally {
+          toggle.disabled = false;
+          if (bar.isConnected) timer = setTimeout(pollService, 60000);
+        }
+      };
+    }
+    if (!changes.contains(document.activeElement)) changes.innerHTML = recentChanges(data.learning.items);
+    if (!section.contains(document.activeElement) && !section.querySelector("details[open],.au-catalog[aria-busy]")) {
+      section.innerHTML = window.recallAutomation.home(data);
+      arrangeOverview(section);
+      const catalog = window.recallAutomation.bindCatalog(section,data);
+      window.recallAutomation.bindCurator(section,catalog);
+    }
+    if (node.contains(document.activeElement)) return;
+    const auto = exceptions.patrol;
+    const patrol = mode === "paused" ? "全局暂停" : typeof auto !== "boolean" ? "未知" :
+      !auto ? "已关闭" : worker?.running === false ? "待服务启动" : "已开启";
+    node.innerHTML = `<button data-cmd="route jobs"><span><i class="${worker?.running === true ? "running" : ""}"></i>任务服务</span><b>${typeof worker?.running !== "boolean" ? "未知" : worker.running ? "运行中" : "已停止"}</b></button>
+      <button data-cmd="route jobs">待处理 Agent 任务<b>${esc(worker?.pending ?? "未知")}</b></button>
+      <button data-cmd="route access">本地自动巡检<b>${patrol}</b></button>`;
+  }
+  function overviewFailure(message) {
+    $("#wsMode").innerHTML = esc(message) + action("重试", "route home", "RotateCcw", "action");
+    $("#wsService").innerHTML = "状态暂不可用 " + action("查看任务", "route jobs", "ArrowRight", "action");
+    $("#wsAutomation").textContent = message;
+    $("#wsChanges").innerHTML = recentChanges();
+  }
   let timer;
-  function pollService() {
+  async function pollService() {
     clearTimeout(timer);
     if (current !== "home" || document.hidden) return;
-    const node = $("#wsService"),
-      request = ++homeRequest;
-    if (!node) return;
+    const node = $("#wsService"), automation = window.recallAutomation;
+    if (!node || $("#wsMode [data-setting]:disabled")) return;
+    if (!automation) return overviewFailure("后台整理组件未载入，请重新加载页面。");
+    const request = ++homeRequest;
     const live = () => request === homeRequest && node.isConnected;
-    const section = $("#wsAutomation");
-    if (!window.recallAutomation) {
-      section.textContent = "后台整理组件未载入，请重新加载页面。";
-      node.innerHTML = action("查看任务", "route jobs", "ArrowRight", "action");
-      return;
+    try {
+      const data = await automation.read(live);
+      if (live()) showOverview(data);
+    } catch (error) {
+      if (live()) overviewFailure(automation.failure(error));
+    } finally {
+      if (live()) timer = setTimeout(pollService, 60000);
     }
-    window.recallAutomation.read(live)
-      .then(data => {
-        if (live() && !section.contains(document.activeElement) && !section.querySelector("details[open],.au-catalog[aria-busy]")) {
-          section.innerHTML = window.recallAutomation.home(data);
-          arrangeOverview(section);
-          const catalog = window.recallAutomation.bindCatalog(section,data);
-          window.recallAutomation.bindCurator(section,catalog);
-        }
-        if (!live() || node.contains(document.activeElement)) return;
-        const worker = data.worker, auto = data.exceptions.patrol;
-        const patrol = data.mode === "paused" ? "全局暂停" : typeof auto !== "boolean" ? "未知" :
-          !auto ? "已关闭" : worker?.running === false ? "待服务启动" : "已开启";
-        node.innerHTML = `<button data-cmd="route jobs"><span><i class="${worker?.running === true ? "running" : ""}"></i>任务服务</span><b>${typeof worker?.running !== "boolean" ? "未知" : worker.running ? "运行中" : "已停止"}</b></button>
-        <button data-cmd="route jobs">待处理 Agent 任务<b>${esc(worker?.pending ?? "未知")}</b></button>
-        <button data-cmd="route access">本地自动巡检<b>${patrol}</b></button>`;
-      })
-      .catch(error => {
-        if (!live()) return;
-        section.innerHTML = esc(window.recallAutomation.failure(error)) + action("重试", "route home", "RotateCcw", "action");
-        node.innerHTML = "状态暂不可用 " + action("查看任务", "route jobs", "ArrowRight", "action");
-      })
-      .finally(() => {
-        if (live()) timer = setTimeout(pollService, 60000);
-      });
   }
   document.addEventListener("visibilitychange", pollService);
   async function clientDetails(list) {

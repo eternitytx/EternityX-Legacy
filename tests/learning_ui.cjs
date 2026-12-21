@@ -315,13 +315,13 @@ async function exercise(browser, theme, mode, width) {
     assert.equal(await act("toggle").count(),0);
     await act("reload").click();await wait();
     await navigate(p,"desk");
-    await loc("#desk .dk-intro").waitFor();
+    await loc("#desk .dk-activity").waitFor();
     hold=true;
     await loc('#desk nav [data-value="learning"]').click();
     for(let n=0;!held && n<80;n++) await p.waitForTimeout(20);
     assert(held);
     await loc('#desk nav [data-value="home"]').click();
-    await loc("#desk .dk-intro").waitFor();
+    await loc("#desk .dk-activity").waitFor();
     await held();
     await p.waitForTimeout(100);
     assert.equal(await loc("#learning").count(),0);

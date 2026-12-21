@@ -4,15 +4,15 @@
 // every route change so a previous page or identity cannot finish into it.
 window.recallSettings = (() => {
   const titles = {
-    settings:"自动记忆", sota:"模型与审核", daily:"每日整理", retrieval:"智能检索", limits:"用量与预算",
-    clients:"设备与密钥", privacy:"隐私与例外", account:"账户与外观", advanced:"归档与维护",
+    settings:"自动记忆",
+    clients:"设备与密钥", privacy:"隐私与例外", account:"账户与外观",
   };
-  const icons = {settings:"Inbox",sota:"SlidersHorizontal",daily:"Clock3",retrieval:"Search",limits:"Activity",
-    clients:"KeyRound",privacy:"ShieldCheck",account:"Users",advanced:"Archive"};
+  const icons = {settings:"Inbox",
+    clients:"KeyRound",privacy:"ShieldCheck",account:"Users"};
   const panels = { plans: "settingsPlans", limits: "settingsLimits", retrieval: "settingsRetrieval",
     daily: "settingsDaily", sota:"settingsSota", advanced: "settingsAdvanced", writing: "settingsWriting", maintenance: "settingsMaintenance" };
   const panel = key => Object.hasOwn(panels, key) ? panels[key] : "";
-  const destination = key => ({writing:"settings",private:"privacy",maintenance:"advanced",plans:"advanced"})[key] || key;
+  const destination = key => panel(key) ? "settings" : key === "private" ? "privacy" : key;
   const category = key => Object.hasOwn(titles, destination(key)) ? titles[destination(key)] : "";
 
   function row(id, title, value, body) {
@@ -74,14 +74,14 @@ window.recallSettings = (() => {
           <fieldset><legend>外观</legend>${choices("mode", modes, mode)}</fieldset>
           <div class="settings-apply"><small role="status"></small><button type="submit" class="primary">应用</button></div>
         </form>
-        <section class="local-models">
-          <h3>本地模型与向量</h3>
+        <details class="local-models settings-fold">
+          <summary>本地模型与向量</summary>
           <dl>
             <dt>本地模型</dt><dd>${esc(store.model || "未提供")}</dd>
             <dt>辅助模型</dt><dd>${store.assistant ? esc(store.assistant.model || "未提供") : "未启用"}</dd>
             <dt>向量维度</dt><dd>${esc(store.dimensions ?? "未提供")}</dd>
           </dl>
-        </section>
+        </details>
         ${action("退出登录", "logout", "", "muted")}
       </section>`);
     const root = $("#settingsAccount"), live = current(root);

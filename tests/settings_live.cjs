@@ -52,12 +52,13 @@ if (output) fs.mkdirSync(output,{recursive:true});
   try {
     await p.goto(origin+"/#settings");
     await btn("suspend").waitFor();
-    assert.deepEqual(await loc("#settingsNav button").allTextContents(),["自动记忆","模型与审核","每日整理","智能检索","用量与预算","设备与密钥","隐私与例外","账户与外观","归档与维护"]);
+    assert.deepEqual(await loc("#settingsNav button").allTextContents(),["自动记忆","设备与密钥","隐私与例外","账户与外观"]);
     const first = await overview();
     assert.equal(await loc(".au-controls > details[open]").count(),0);
     assert(await loc(".settings-global button:visible").count()>=2);
-    await loc("#settingsWriting").waitFor();
-    assert.equal(await loc(".au-controls > .settings-row").count(),1);
+    assert.equal(await loc(".settings-index button").count(),6);
+    assert.match(await loc(".settings-index").innerText(),/全库整理.*03:00/);
+    assert.equal(await loc(".au-controls form").count(),0);
     await snap("settings");
     assert.equal(first.deep_lookup.granted,0);
     assert.equal(first.deep_lookup.eligible.length,4);

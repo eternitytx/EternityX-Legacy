@@ -45,6 +45,10 @@ const tree = {
       if (/^\/(?:\w+\.(?:css|js))?$/.test(uri))
         return r.fulfill({ path: path.join(__dirname, "../studio", uri === "/" ? "index.html" : uri) });
       if (uri === "/studio/session") return r.fulfill({ json: { session } });
+      if (uri === "/studio/search") {
+        assert.equal(req.postDataJSON().query, needle);
+        return r.fulfill({ json: {items: [notes[0]]} });
+      }
       if (uri === "/studio/state") return r.fulfill({ json: state });
       if (uri === "/studio/version") return r.fulfill({ json: { version: state.version } });
       if (uri === "/studio/preferences") {
@@ -73,7 +77,16 @@ const tree = {
     // fragment is present. Explicit routes must survive a conflicting preference.
     await p.goto(origin);
     await loc(".ws-home").waitFor();
+    assert.deepEqual(await loc("#rail nav button span").allTextContents(), ["首页","记忆","项目","资料库"]);
+    assert.equal(await loc("#rail .ws-user").count(), 1);
+    assert.equal(await loc("#shell > header .tabs").count(), 0);
     assert.equal(await loc("body").getAttribute("class"), "b light");
+    // Refreshing the state after a search must not dismiss its result dialog.
+    await loc("#wsLookup input").fill(needle);
+    await loc("#wsLookup input").press("Enter");
+    await loc("#found .item").click();
+    await selected(notes[0]);
+    await p.evaluate(() => lastPrefs);
     for (const [view, route] of ["map", "list", "calls"].entries()) {
       state.prefs.view = view;
       await p.goto(origin + "?open=" + view);
@@ -89,7 +102,11 @@ const tree = {
     await p.getByLabel("筛选分类记忆").fill(needle);
     await loc("#categoryRows .item").click();
     await selected(notes[0]);
-    await loc('[data-cmd="setTheme a"]').click();
+    await navigate(p, "account");
+    await loc("#settings [name=theme][value=a] + span").click();
+    await loc("#settings [type=submit]").click();
+    await loc("#settings [role=status]").filter({hasText:"已保存"}).waitFor();
+    await loc("#rail .dest-list").click();
     await selected(notes[0]);
     await navigate(p, "list");
     await selected(notes[0]);
@@ -139,7 +156,7 @@ const tree = {
     await selected(notes[3]);
     assert.equal(await loc(".entry").count(), 1);
     await navigate(p, "home");
-    await loc(".ws-stat").first().click();
+    await loc('.ws-welcome [data-cmd="toStatus active"]').click();
     assert.equal(await loc(".entry").count(), 3);
     const first = await loc(".entry").first().elementHandle();
     const search = p.getByLabel("筛选当前列表");

@@ -156,7 +156,7 @@ const tree = {
     await selected(notes[3]);
     assert.equal(await loc(".entry").count(), 1);
     await navigate(p, "home");
-    await loc('.ws-welcome [data-cmd="toStatus active"]').click();
+    await loc('.ws-pulse [data-cmd="toStatus active"]').click();
     assert.equal(await loc(".entry").count(), 3);
     const first = await loc(".entry").first().elementHandle();
     const search = p.getByLabel("筛选当前列表");

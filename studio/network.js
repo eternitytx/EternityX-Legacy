@@ -413,7 +413,7 @@ window.recallNetwork = (() => {
       scene = null;
       const ticket = (waiting = {}),
         current = () => ticket === waiting && store === source;
-      api("studio/discovery", { op: "overview", version: "" }, "POST", current)
+      discoverySnapshot()
         .then((d) => {
           if (!current()) return;
           if (!d || !Array.isArray(d.groups)) throw Error();

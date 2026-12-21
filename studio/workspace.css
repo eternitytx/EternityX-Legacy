@@ -1172,3 +1172,55 @@ body.b.light #shell { --accent: #195fc1; --tint: #e4efff; }
   #memory .net-bottom button { padding-inline:1px; }
   #memory .net-buttons { right:10px; bottom:2px; }
 }
+
+/* Compact overview, then the two places where changes can be acted on. */
+.ws-home { max-width: 1280px; }
+.ws-home .ws-welcome { margin-bottom: 16px; }
+.ws-welcome .fill { flex:1; }
+.ws-pulse, .ws-monitor { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px; }
+.ws-pulse { margin-bottom:18px; }
+.ws-pulse button {
+  display:grid; grid-template-columns:auto 1fr auto; align-items:center; gap:9px;
+  background:var(--panel); color:var(--sub); text-align:left; font-size:14px;
+  border:1px solid var(--line); padding:15px 18px; border-radius:12px;
+}
+.ws-pulse button:hover { border-color:var(--accent); }
+.ws-pulse b { color:var(--text); font-weight:620; font-size:20px; font-variant-numeric:tabular-nums; }
+.ws-pulse .ic { color:var(--accent); }
+.ws-monitor { grid-template-columns:minmax(0,1fr) minmax(0,1.36fr); }
+.ws-monitor > section { min-width:0; }
+#wsProjects { padding:4px 19px 14px; border-radius:12px; border:1px solid var(--line); background:var(--panel); }
+#wsProjects .split { min-height:52px; }
+#wsProjects h2 { font-size:17px; font-weight:620; }
+#wsProjects .action { font-size:13px; min-height:34px; }
+#wsProjects .action .ic { order:1; width:15px; }
+.ws-lead { background:var(--tint); border-radius:10px; padding:16px 18px; margin-bottom:6px; }
+.ws-lead small { color:var(--accent); font-weight:550; }
+.ws-lead h3 { margin:6px 0; font-size:21px; }
+.ws-lead p { font-size:14px; color:var(--sub); margin:4px 0; }
+.ws-lead button { min-height:34px; padding:0 12px; margin:10px 8px 0 0; font-size:14px; }
+.ws-follow { display:flex; justify-content:flex-start; text-align:left; gap:8px; width:100%; min-height:47px; }
+.ws-follow + .ws-follow { border-top:1px solid var(--line); }
+.ws-follow span { flex:1; min-width:0; }
+.ws-follow .ic { width:15px; color:var(--sub); }
+#evolutionBuilder .evo-rows { max-height:43vh; overflow:auto; overscroll-behavior:contain; }
+.evo-rows label { display:flex; flex-direction:row; gap:12px; align-items:flex-start; padding:12px 6px; border-top:1px solid var(--line); cursor:pointer; }
+.evo-rows input { flex:none; width:16px; height:16px; margin-top:3px; }
+.evo-rows label > span { display:grid; gap:5px; min-width:0; overflow-wrap:anywhere; }
+.evo-rows span span { color:var(--sub); font-size:13px; line-height:1.55; }
+#evolutionBuilder [role=status] { margin-right:auto; font-size:13px; color:var(--sub); }
+@media(max-width:1150px) {
+  .ws-pulse button { font-size:13px; gap:5px; padding:14px 12px; }
+  .ws-pulse b { font-size:17px; }
+  .ws-change time { display:none; }
+}
+@media(max-width:840px) {
+  .ws-pulse { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+  .ws-monitor { grid-template-columns:minmax(0,1fr); }
+}
+@media(max-width:440px) {
+  .ws-pulse button { grid-template-columns:1fr auto; padding:12px 9px; }
+  .ws-pulse .ic { display:none; }
+  .ws-lead { padding:14px 10px; }
+  .ws-lead button { padding:0 7px; }
+}

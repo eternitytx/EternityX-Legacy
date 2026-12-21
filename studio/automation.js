@@ -278,7 +278,7 @@ window.recallAutomation = (() => {
   const groupNames = {linked:"已关联项目", candidate:"候选项目", theme:"主题"};
   function curatorStats(c) {
     const totals = integer(c.projects) && integer(c.filed) && integer(c.directories)
-      ? `项目 ${count(c.projects)} 个 · 归库 ${count(c.filed)} 条 · 目录 ${count(c.directories)} 个`
+      ? `自主整理项目 ${count(c.projects)} 个 · 归库 ${count(c.filed)} 条 · 目录 ${count(c.directories)} 个`
       : `已关联 ${count(c.linked)} · 已归主题 ${count(c.themed)}`;
     return `${c.enabled ? "已检查 " + count(c.processed) + " 条" : "未启用"} · ${totals} · 候选 ${count(c.candidates)} · 等待 ${count(c.waiting)}`;
   }

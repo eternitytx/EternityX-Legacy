@@ -235,6 +235,48 @@ const workspace = (() => {
       </div>`;
     }).join("") || empty("还没有生效的记忆", "写下第一条事实、偏好或决定。", action("新增记忆", "edit", "Plus", "action"));
   }
+  async function projectPanel() {
+    const root = $("#wsProjects"), snapshot=store;
+    if (!root) return;
+    const live=()=>root.isConnected && snapshot===store;
+    try {
+      const data=await discoverySnapshot();
+      if (!live() || !Array.isArray(data?.groups)) throw Error();
+      const {journeys,suggestions,proposals}=projectOptions(data);
+      const total=projectTotal(journeys);
+      $("#wsProjectCount").textContent=total.toLocaleString("zh-CN");
+      const lead=suggestions[0] || proposals[0] || journeys[0];
+      const listed=[...proposals,...journeys].filter(p=>p!==lead).slice(0,3);
+      const hint=p=>p.pending?"候选项目":p.rows.some(r=>r.n.record)?"已建档":"自动关联";
+      root.innerHTML=`<div class="split"><h2>项目演化</h2>${action("全部项目","route projects","ArrowRight","action")}</div>
+        ${lead ? `<div class="ws-lead">
+          <small>${lead.pending?"建议关联":suggestions.length?"建议建档":"最近更新"} · ${lead.rows.length} 条依据</small>
+          <h3 class="truncate">${esc(journeyName(lead))}</h3>
+          <p class="truncate">${esc(lead.rows.at(-1).n.title)}</p>
+          ${lead.rows.length>1?`<p class="truncate">→ ${esc(lead.rows[0].n.title)}</p>`:""}
+          <button class="primary" data-build="0">${lead.pending?"预览关联建议":"生成演化"}</button>
+          ${!lead.pending?'<button data-follow="0">查看时间线</button>':""}</div>
+          ${listed.map((p,i)=>`<button class="ws-follow" data-${p.pending?"build":"follow"}="${i+1}">
+            <span class="truncate">${esc(journeyName(p))}</span><small>${hint(p)} · ${p.rows.length} 条</small>${I("ChevronRight")}</button>`).join("")}`
+        : `<p class="description">${!data.enabled?"开启项目发现后，可以按私人记忆中的项目线索生成建议。":data.pending?"正在分析 "+Number(data.pending)+" 条记忆。":"暂无可合并的依据。先添加一条带项目名称的记录。"}</p>
+           ${data.enabled ? action("新建项目记录","newMilestone","Plus","action") : action("配置项目发现","route projects","ArrowRight","action")}`}`;
+      const visible=[lead,...listed];
+      root.onclick=e=>{
+        const b=e.target.closest("button");
+        if (!b || !live()) return;
+        if (b.hasAttribute("data-build")) evolutionPreview(data,visible[b.dataset.build]);
+        if (b.hasAttribute("data-follow")) {
+          const p=visible[b.dataset.follow];
+          dossierDialog({topic:p.name,branch:p.branch,journey:p.key});
+        }
+      };
+    } catch {
+      if (live()) {
+        $("#wsProjectCount").textContent="—";
+        root.innerHTML='<h2>项目演化</h2><p class="description">暂时无法读取项目依据。</p>'+action("打开项目页","route projects","FolderOpen","action");
+      }
+    }
+  }
   function dashboard(keep = false) {
     const y = keep ? page().scrollTop : 0;
     const expanded = keep && $("#wsDetails")?.open;
@@ -274,8 +316,7 @@ const workspace = (() => {
       "home",
       "首页",
       `<div class="ws-home">
-      <div class="ws-welcome"><h1>最近记忆</h1>
-        ${action(num(notes.length) + " 条已生效", "toStatus active", "", "muted")}
+      <div class="ws-welcome"><h1>记忆中控台</h1><div class="fill"></div>
         ${btn("RotateCcw", "刷新", "reloadData")}</div>
       <form id="wsLookup" role="search">
         ${I("Search")}<input type="search" placeholder="搜索记忆或输入问题" aria-label="搜索记忆或输入问题" autocomplete="off" maxlength="2000">
@@ -286,10 +327,18 @@ const workspace = (() => {
       ${newest ? `<div class="ws-inbox pending">${I("Inbox")}
         <div><h2>${num(drafts.length)} 条草稿待审核</h2><p class="truncate">${esc(newest.title || "未命名草稿")}</p></div>
         ${action("开始审核", "route reviews", "ArrowRight", "action")}</div>` : ""}
+      <div class="ws-pulse">
+        <button data-cmd="toStatus active">${I("Layers")}生效记忆<b>${num(notes.length)}</b></button>
+        <button data-cmd="route projects">${I("FolderOpen")}跟踪项目<b id="wsProjectCount">—</b></button>
+        <button data-cmd="route clients">${I("Monitor")}采集连接<b id="wsCaptureCount">—</b></button>
+        <button data-cmd="route jobs">${I("Clock3")}后台任务<b id="wsTasks">—</b></button>
+      </div>
+      <div class="ws-monitor">
+      <section id="wsProjects" aria-label="项目演化"><h2>项目演化</h2><small>正在核对当前空间的项目依据…</small></section>
       <section class="ws-recent" aria-label="最近变化">
         <div class="split"><h2>最近变化</h2>${action("全部活动", "route desk", "ArrowRight", "action")}</div>
         <div id="wsChanges">${recentChanges()}</div>
-      </section>
+      </section></div>
       <details id="wsDetails"><summary>整理进展与统计</summary>
       <div id="wsAutomation" aria-label="学习与整理进展">正在核对授权和学习记录…</div>
       <div class="ws-stats">
@@ -339,6 +388,8 @@ const workspace = (() => {
     const { mode, worker, exceptions, suspended, resume_mode: resume } = data;
     const modes = { paused: "后台已暂停", managed: "智能托管", local: "仅本地", legacy: "沿用旧设置" };
     const count = data.connections.filter(c => c.effective).length;
+    $("#wsCaptureCount").textContent=String(count);
+    $("#wsTasks").textContent=worker?.running===false ? "已停止" : worker?.pending ? worker.pending+" 项" : worker?.running ? "空闲" : "—";
     const learning = mode === "paused" ? "自动学习已暂停" : !exceptions.capture ? "采集已关闭" :
       count ? count + " 个连接可采集" : "暂无可采集连接";
     const grants = data.providers.filter(p => p.authorized).length;
@@ -389,6 +440,7 @@ const workspace = (() => {
   }
   function overviewFailure(message) {
     $("#wsMode").innerHTML = esc(message) + action("重试", "route home", "RotateCcw", "action");
+    $("#wsCaptureCount").textContent=$("#wsTasks").textContent="—";
     $("#wsService").innerHTML = "状态暂不可用 " + action("查看任务", "route jobs", "ArrowRight", "action");
     $("#wsAutomation").textContent = message;
     $("#wsChanges").innerHTML = recentChanges();
@@ -399,6 +451,7 @@ const workspace = (() => {
     if (current !== "home" || document.hidden) return;
     const node = $("#wsService"), automation = window.recallAutomation;
     if (!node || $("#wsMode [data-setting]:disabled")) return;
+    projectPanel();
     if (!automation) return overviewFailure("后台整理组件未载入，请重新加载页面。");
     const request = ++homeRequest;
     const live = () => request === homeRequest && node.isConnected;

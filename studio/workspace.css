@@ -1071,6 +1071,22 @@ body.b.light #shell { --accent: #195fc1; --tint: #e4efff; }
 }
 #discovery .pj-frame nav button:is(:hover,[aria-pressed=true]) { color:var(--accent); background:var(--tint); }
 #discovery .pj-frame nav button[aria-pressed=true] { font-weight:650; }
+#discovery .pj-family { display:grid; grid-template-columns:28px minmax(0,1fr); }
+#discovery .pj-frame nav .pj-family button { padding-inline:6px; }
+#discovery .pj-family button small { white-space:nowrap; }
+#discovery .pj-family [aria-expanded=true] .ic { transform:rotate(90deg); }
+#discovery .pj-branches { display:grid; margin-left:14px; border-left:1px solid var(--line); padding-left:4px; }
+#discovery .pj-children { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(200px,100%),1fr)); gap:6px; margin-bottom:18px; }
+#discovery .pj-children button, #discovery .pj-back {
+  display:flex; align-items:center; gap:8px; text-align:left; white-space:normal; overflow-wrap:anywhere;
+}
+#discovery .pj-children button { background:var(--soft); padding:10px 12px; }
+#discovery .pj-children button:hover { background:var(--tint); color:var(--accent); }
+#discovery .pj-children span { flex:1; }
+#discovery .pj-children small { margin:0; }
+#discovery .pj-back, #discovery .pj-evidence { color:var(--accent); margin-bottom:12px; font-size:13px; }
+#discovery .pj-evidence button { display:flex; text-align:left; white-space:normal; overflow-wrap:anywhere; }
+#discovery .pj-origin { color:var(--accent); }
 #discovery .pj-summary { background:var(--soft); padding:18px 20px; border-radius:14px; margin-bottom:18px; }
 #discovery .pj-summary h2 { font-size:21px; }
 #discovery .pj-track small { display:block; font-size:12px; line-height:1.65; margin-top:5px; overflow-wrap:anywhere; }

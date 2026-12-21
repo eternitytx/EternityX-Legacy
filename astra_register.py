@@ -63,7 +63,7 @@ def _current(db, run):
 
 
 def _latest(db, args):
-    return db.execute("""SELECT day,archives FROM astra_project_scans WHERE project=? AND owner=?
+    return db.execute("""SELECT day,archives,scan FROM astra_project_scans WHERE project=? AND owner=?
         AND grant_id=? AND state='done' ORDER BY day DESC LIMIT 1""", args).fetchone()
 
 
@@ -140,7 +140,7 @@ def _prepare(db, queue, who, scope, run, scan):
     return scan, brain.message("merge", rows, proposals, previous), rows, previous
 
 
-def _invoke(model, message, rows):
+def _invoke(model, message, rows, *, validate=brain.validate):
     started = time.monotonic()
     usage, actual, votes, reason = {}, None, None, "invalid"
     try:
@@ -148,7 +148,7 @@ def _invoke(model, message, rows):
         usage, actual = reply.usage, reply.actual
         if actual in agent_models.versions(model.model):
             with local_scan():
-                votes = brain.validate(reply.item, rows)
+                votes = validate(reply.item, rows)
             reason = None
         else:
             reason = "mismatch"
@@ -235,6 +235,7 @@ def tick(queue):
                    archives=?,updated=?,failures=failures+? WHERE scan=?""",
                    (state, int(passed), count, brain.encode(archives), int(time.time()), int(not passed), uid))
         if state == "done":
+            queue._hierarchy_poll = 0
             db.execute("UPDATE astra_project_steps SET result='[]' WHERE scan=?", (uid,))
     queue._projects_poll = 0
     return True
@@ -258,22 +259,29 @@ def present(db, who, queue, data):
                                eligible=current["eligible"] if current else 0,
                                analyzed=current["analyzed"] if current else 0,
                                excluded=current["scanned"]-current["eligible"] if current else 0)
-    data["auto_projects"] = []
+    import astra_hierarchy
     with local_scan():
-        projects = _previous(db, args)
-        refs = {(r["id"], r["revision"]) for p in projects for r in p["refs"]}
-        previews = {}
-        live = inventory.visible(db, who, queue, refs, previews=previews)
-        for p in projects:
-            if not brain.safe_name(p["name"]):
-                continue
-            valid = []
-            for ref in p["refs"]:
-                key = ref["id"], ref["revision"]
-                if key in live:
-                    valid.append(dict(ref, preview=previews[key]) if key in previews else ref)
-            if len(valid) >= 2:
-                item = dict(name=p["name"], branch=p["branch"], refs=valid)
-                if p.get("previous_name") and brain.safe_name(p["previous_name"]):
-                    item["previous_name"] = p["previous_name"]
-                data["auto_projects"].append(item)
+        projects = json.loads(latest["archives"]) if latest else _legacy(db, args)
+        data["auto_projects"] = visible_projects(db, who, queue, projects)
+        astra_hierarchy.present(db, args, latest, data)
+
+
+def visible_projects(db, who, queue, projects, *, materials=None):
+    result = []
+    refs = {(r["id"], r["revision"]) for p in projects for r in p["refs"]}
+    previews = {}
+    live = inventory.visible(db, who, queue, refs, previews=previews, materials=materials)
+    for p in projects:
+        if not brain.safe_name(p["name"]):
+            continue
+        valid = []
+        for ref in p["refs"]:
+            key = ref["id"], ref["revision"]
+            if key in live:
+                valid.append(dict(ref, preview=previews[key]) if key in previews else ref)
+        if len(valid) >= 2:
+            item = dict(identity=p["identity"], name=p["name"], branch=p["branch"], refs=valid)
+            if p.get("previous_name") and brain.safe_name(p["previous_name"]):
+                item["previous_name"] = p["previous_name"]
+            result.append(item)
+    return result

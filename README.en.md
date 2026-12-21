@@ -56,7 +56,7 @@ Issue a separate credential for each client in Studio. Use the same identity and
 
 **As projects grow**, you can [configure and authorize models](docs/agent-config.md) for background work. Astra leads project discovery. Flash assists with classification and retrieval. A separate [daily optimization](docs/retrieval-optimization.md) option can validate and apply changes to local ranking and Flash follow-up searches. You can roll changes back.
 
-With project discovery, daily full access and delegated Astra review enabled, Astra reads every authorized private memory in batches. It then compares sources across batches, names projects and updates their timelines, including work without local matches. Open Projects to see the evidence and coverage.
+With project discovery, daily full access and delegated Astra review enabled, Astra reads every authorized private memory in batches. It then compares sources across batches, names projects and updates their timelines, including work without local matches. Astra also groups related deliverables under a parent project. Open Projects to see the evidence for each grouping and each child’s timeline. The dashboard counts top-level projects. Individual records and formal milestones remain separate.
 
 ## Your data
 

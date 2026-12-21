@@ -56,6 +56,23 @@ async function check(browser, width, auto=false) {
     }
     registered.auto_projects.push({name:"仅一条依据",branch:"beta",refs:[project.refs[0],project.refs[0],project.refs[4]]});
   }
+  const family=auto==="family" || auto==="virtual";
+  if (family) {
+    const virtual=auto==="virtual";
+    notes[2].record={topic:"自动整理",branch:"",certainty:"confirmed",evidence:"模拟验收",stage:"released"};
+    const refs=registered.auto_projects[0].refs;
+    groups=[];
+    const project=(identity,name,ids,branch="")=>({identity,name,branch,refs:ids.map(i=>refs[i])});
+    registered.auto_projects=[
+      project("a",virtual?"接入与同步":"Recall",[0,1]),
+      project("b","自动整理",[1,2]),
+      project("c","独立项目",[0,1]),
+      project("d","移动分支",[0,1],"mobile")
+    ];
+    const edge=(identity,i,revision=2)=>({identity,evidence:[{id:refs[i].id,revision}]});
+    registered.auto_families=[{name:"Recall",branch:"",parent:virtual?"":"a",
+      children:[...(virtual?[edge("a",0)]:[]),edge("b",2),edge("c",0,1),edge("d",0)]}];
+  }
   await p.route("**/*",r=>{
     const req=r.request(),uri=new URL(req.url()).pathname;
     const json=data=>r.fulfill({json:data});
@@ -78,7 +95,41 @@ async function check(browser, width, auto=false) {
   await p.goto(origin+"#home");
   const lead=p.locator(".ws-lead");
   await lead.waitFor();
-  assert.equal(await p.locator("#wsProjectCount").innerText(),"1");
+  assert.equal(await p.locator("#wsProjectCount").innerText(),family?"3":"1");
+  if (family) {
+    const count=auto==="virtual"?2:1;
+    assert.match(await lead.innerText(),new RegExp(count+" 个子项目 · 3 条依据"));
+    await lead.getByText("查看项目演化").click();
+    const area=p.locator(".pj-evolution");
+    await area.getByText("合并时间线").waitFor();
+    assert.equal(await area.locator("li").count(),3);
+    assert.doesNotMatch(await area.locator(".pj-summary").innerText(),/已上线/);
+    assert.equal(await area.locator("nav [data-journey]").count(),3);
+    assert.equal(await area.locator(".pj-children button").count(),count);
+    assert.match(await area.locator(".pj-origin").nth(1).innerText(),/、自动整理/);
+    assert(await area.evaluate(e=>e.scrollWidth<=e.clientWidth+2));
+    if (process.env.AGENT_OUT) await p.screenshot({path:process.env.AGENT_OUT+"/tree-"+width+".png",fullPage:true});
+    if (width>850) {
+      await area.locator("[data-expand]").click();
+      await area.locator(".pj-branches").getByText("自动整理").click();
+    } else await area.locator(".pj-children").getByText("自动整理").click();
+    assert.equal(await area.locator("li").count(),2);
+    assert.match(await area.locator(".pj-summary").innerText(),/最近确认 · 已上线/);
+    assert.doesNotMatch(await area.locator("ol").innerText(),/来源展示与优先级/);
+    await area.locator(".pj-evidence summary").click();
+    assert.match(await area.locator(".pj-evidence").innerText(),/每日整理的产出 · v2/);
+    await area.locator(".pj-back").click();
+    assert.equal(await area.locator("li").count(),3);
+    if (width>850) {
+      await area.locator("[data-project-network]").click();
+      const graph=p.locator(".net-panel");
+      await graph.locator("h2").getByText("Recall").waitFor();
+      assert.match(await graph.innerText(),/Astra 推断 · 子项目/);
+      assert.equal(await graph.locator("[data-pick]").count(),3);
+    }
+    assert.deepEqual(errors,[]);
+    return p.close();
+  }
   if (auto) {
     assert.match(await lead.innerText(),/Astra 自动建档 · 3 条依据/);
     const coverage=auto==="partial"?/本轮预算不足.*上次完成 2026-12-18.*扫描 120 条.*可分析 86 条.*已分析 30 条.*未送出 34 条/s:
@@ -158,6 +209,8 @@ async function check(browser, width, auto=false) {
 (async()=>{
   const b=await chromium.launch({executablePath:process.env.CHROME_PATH||"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",args:["--disable-background-networking"]});
   try {
+    await check(b,1366,"family");
+    await check(b,390,"virtual");
     await check(b,1366,true);
     await check(b,1366,"global");
     await check(b,390,"partial");

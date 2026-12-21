@@ -2155,7 +2155,7 @@ function linkEvidence(group, link, visibleIds) {
   return {own, valid:!!own, html};
 }
 
-function projectJourneys(groups, archives, visibleIds, registered) {
+function projectJourneys(groups, archives, visibleIds, registered, families) {
   const map = new Map(), veto = new Set();
   const key = (name, branch) => JSON.stringify([name.normalize("NFKC").trim().toLowerCase(),branch || ""]);
   const reviews = new Map((store.draft_reviews || []).filter(d => ["approved","confirmed"].includes(d.state)).map(d => [d.id,d]));
@@ -2201,6 +2201,8 @@ function projectJourneys(groups, archives, visibleIds, registered) {
       for (const {own,ref} of refs.values()) add(p.name,p.branch,own,ref.preview?"Astra 自动归档 · 脱敏摘要":"Astra 自动归档",ref);
       const project = map.get(key(p.name,p.branch));
       project.automatic = true;
+      project.identity = p.identity;
+      project.registeredRefs = refs;
       if (typeof p.previous_name === "string" && p.previous_name.trim() && p.previous_name !== p.name)
         project.previousName = p.previous_name;
     }
@@ -2222,15 +2224,62 @@ function projectJourneys(groups, archives, visibleIds, registered) {
   for (const n of store.notes) if (n.record && visiblePrivateVersion(n.id,n.revision)) {
     add(n.record.topic,n.record.branch,n,"正式里程碑");
   }
-  return [...map.values()].map(p=>{
-    const seen = new Map();
-    for (const item of [...p.items.values()].sort((a,b)=>b.at-a.at)) {
-      const fingerprint = JSON.stringify([item.n.title,item.n.body,item.n.record || null]);
-      if (seen.has(fingerprint)) seen.get(fingerprint).copies.push(item.n);
-      else seen.set(fingerprint,{...item,copies:[]});
+  const projects = [...map.values()].map(p=>({...p,rows:journeyRows([p])}))
+    .sort((a,b)=>Number(b.automatic)-Number(a.automatic) || Number(b.rows.length>1)-Number(a.rows.length>1) || b.rows[0].at-a.rows[0].at);
+  if (!Array.isArray(families) || !families.length) return projects;
+
+  // Only the current, visible register can establish a relationship. Never
+  // infer one from matching names, manual milestones or local suggestions.
+  const byId = new Map(), grouped = new Map();
+  for (const p of projects) if (typeof p.identity === "string" && p.identity.trim())
+    byId.set(p.identity,byId.has(p.identity) ? null : p);
+  for (const family of families) {
+    if (typeof family?.name !== "string" || !family.name.trim() || typeof family.branch !== "string" ||
+        typeof family.parent !== "string" || !Array.isArray(family.children)) continue;
+    const k = key(family.name,family.branch);
+    const parent = byId.get(family.parent);
+    if (grouped.has(k) || (family.parent ? parent?.key !== k : map.has(k))) continue;
+    const children = [];
+    for (const edge of family.children) {
+      const child = byId.get(edge?.identity);
+      if (!child || child.branch !== family.branch || child === parent || grouped.has(child.key) ||
+          !Array.isArray(edge.evidence) || !edge.evidence.length) continue;
+      const evidence = edge.evidence.map(r=>child.registeredRefs.get(r?.id)?.own)
+        .filter((n,i)=>n && n.revision===edge.evidence[i].revision);
+      if (!evidence.length) continue;
+      if (!children.some(p=>p.key===child.key)) children.push({...child,evidence});
     }
-    return {...p,rows:[...seen.values()]};
-  }).sort((a,b)=>Number(b.automatic)-Number(a.automatic) || Number(b.rows.length>1)-Number(a.rows.length>1) || b.rows[0].at-a.rows[0].at);
+    if (children.length < (parent ? 1 : 2)) continue;
+    const members = parent ? [parent,...children] : children;
+    const root = {...(parent || {name:family.name,branch:family.branch,key:k}),
+      children,ownRows:parent?.rows || [],rows:journeyRows(members)};
+    grouped.set(k,root);
+    for (const child of children) grouped.set(child.key,root);
+  }
+  return [...new Set(projects.map(p=>grouped.get(p.key) || p))];
+}
+
+function journeyRows(projects) {
+  // A source can occur in several archives. Preserve its provenance while
+  // counting each id once and retaining distinct copies for history links.
+  const items = new Map(), seen = new Map();
+  for (const p of projects) for (const item of p.items.values()) {
+    const id = item.n.id;
+    if (!items.has(id)) items.set(id,{...item,sources:new Set(),copies:[]});
+    const row = items.get(id);
+    row.sources.add(p.name);
+    if (p.registeredRefs?.get(id)?.ref.preview) row.n=item.n;
+  }
+  for (const item of [...items.values()].sort((a,b)=>b.at-a.at)) {
+    const fingerprint = JSON.stringify([item.n.title,item.n.body,item.n.record || null]);
+    const row = seen.get(fingerprint);
+    if (!row) seen.set(fingerprint,item);
+    else {
+      row.copies.push(item.n);
+      for (const source of item.sources) row.sources.add(source);
+    }
+  }
+  return [...seen.values()];
 }
 
 // Dashboard and graph share a read for one authorized state only. The project
@@ -2261,7 +2310,7 @@ const projectTotal = journeys => new Set(journeys.map(p=>p.name.trim().normalize
 function projectOptions(data) {
   const groups = data.enabled ? data.groups : [];
   const archives = data.enabled ? window.recallAutomation.archivesFor(data.archives,data.semantics) : [];
-  const journeys = projectJourneys(groups,archives,undefined,data.auto_projects);
+  const journeys = projectJourneys(groups,archives,undefined,data.auto_projects,data.auto_status && data.auto_families);
   if (data.auto_status) return {journeys,archives,proposals:[],suggestions:[],options:[]};
   // Pending evidence can be previewed, but never appears on a live timeline.
   const candidates = new Map();
@@ -2398,10 +2447,13 @@ function discoveryPanel(root, onSelect, preferred) {
     stale:"来源已变化", invalid:"缺少有效引用", paused:"暂无生效来源", budget:"超出预算",
     binding:"模型配置已变化", restricted:"没有可外发的片段", ok:"已整理"};
   let journeyKey = preferred?.journey || "", journeyLimit = 8, oldestFirst = false;
+  const expandedFamilies = new Set();
   function drawJourney() {
     const area = root.querySelector(".pj-evolution");
     if (!area) return;
-    const projects = area.projects, auto = view.auto_status;
+    const roots = area.projects, auto = view.auto_status;
+    const projects = roots.flatMap(p=>[p,...(p.children || [])]);
+    const indices = new Map(projects.map((p,i)=>[p,i]));
     const status = dailyProjectStatus(auto);
     const change = auto?.state === "done" ? "本轮更新" : "上次更新";
     if (!projects.length) {
@@ -2415,31 +2467,47 @@ function discoveryPanel(root, onSelect, preferred) {
     }
     const current = projects.find(p=>p.key===journeyKey) || projects[0];
     journeyKey = current.key;
-    const {name,branch,rows} = current;
+    const {name,branch,rows,children} = current;
+    const parent = roots.find(p=>p.children?.includes(current));
+    if (parent) expandedFamilies.add(parent.key);
     const latest=rows[0], first=rows.at(-1);
     const date = journeyDate;
-    const confirmed = rows.find(r=>r.n.record?.certainty==="confirmed" && r.n.record.evidence && r.n.record.stage!=="unknown");
+    const confirmed = (current.ownRows || rows).find(r=>r.n.record?.certainty==="confirmed" && r.n.record.evidence && r.n.record.stage!=="unknown");
     const label = journeyLabel;
     const sorted = oldestFirst ? [...rows].reverse() : rows;
     const history = (n,text)=>action(text+" · v"+n.revision,"historyFor "+n.id,"History","action");
-    const option = p=>esc(p.name)+(p.branch ? " / "+esc(p.branch) : "")+" · "+p.rows.length;
-    area.innerHTML = `<div class="pj-heading"><h3>项目演化</h3><small>${projectTotal(projects)} 个项目${auto ? " · "+projects.filter(p=>p.automatic).length+" 份自动档案" : ""}</small>
+    const totalChildren = projects.length-roots.length;
+    const option = p=>esc(journeyName(p))+" · "+(p.children ? p.children.length+" 个子项目" : p.rows.length);
+    const navButton = p=>`<button data-journey="${indices.get(p)}" aria-pressed="${p===current}"><span>${esc(journeyName(p))}</span><small>${p.children ? p.children.length+" 子项" : p.rows.length}</small></button>`;
+    const tree = roots.map(p=>{
+      if (!p.children) return navButton(p);
+      const open = expandedFamilies.has(p.key);
+      return `<div class="pj-family"><button data-expand="${indices.get(p)}" aria-label="${open?"收起":"展开"}${esc(p.name)}的子项目" aria-expanded="${open}">${I("ChevronRight")}</button>${navButton(p)}</div>
+        ${open ? `<div class="pj-branches">${p.children.map(navButton).join("")}</div>` : ""}`;
+    }).join("");
+    const stage = confirmed ? (children ? "父项目确认 · " : "最近确认 · ")+esc(stages[confirmed.n.record.stage])
+      : children ? "Astra 推断 · "+children.length+" 个子项目" : current.automatic ? "Astra · "+esc(label(latest)) : "阶段未确认";
+    area.innerHTML = `<div class="pj-heading"><h3>项目演化</h3><small>${projectTotal(roots)} 个项目${totalChildren ? " · "+totalChildren+" 个子项目" : auto ? " · "+projects.filter(p=>p.automatic).length+" 份自动档案" : ""}</small>
       ${auto ? "" : '<button type="button" data-generate>生成演化</button>'}
       ${window.recallNetwork ? '<button type="button" data-project-network>查看脑图</button>' : ""}
-      <select aria-label="查看项目演化">${projects.map((p,i)=>`<option value="${i}" ${p===current ? "selected" : ""}>${option(p)}</option>`).join("")}</select></div>
-      ${status}<div class="pj-frame"><nav aria-label="项目与分支">${projects.map((p,i)=>`<button data-journey="${i}" aria-pressed="${p===current}"><span>${esc(p.name)}${p.branch?" / "+esc(p.branch):""}</span><small>${p.rows.length}</small></button>`).join("")}</nav>
-      <div class="pj-track"><div class="pj-summary"><div class="pj-heading"><h2>${esc(name)}${branch?" / "+esc(branch):""}</h2><span>${confirmed ? "最近确认 · "+esc(stages[confirmed.n.record.stage]) : current.automatic ? "Astra · "+esc(label(latest)) : "阶段未确认"}</span></div>
+      <select aria-label="查看项目演化">${projects.map((p,i)=>`<option value="${i}" ${p===current ? "selected" : ""}>${p.evidence?"↳ ":""}${option(p)}</option>`).join("")}</select></div>
+      ${status}<div class="pj-frame"><nav aria-label="项目与分支">${tree}</nav>
+      <div class="pj-track">${parent ? `<button class="pj-back" data-journey="${indices.get(parent)}">${I("ArrowLeft")}返回父项目 · ${esc(parent.name)}</button>` : ""}
+      <div class="pj-summary"><div class="pj-heading"><h2>${esc(journeyName(current))}</h2><span>${stage}</span></div>
       <small>${current.previousName ? "原名「"+esc(current.previousName)+"」 · " : ""}${rows.length} 条记忆 · ${new Set(rows.map(date)).size} 个记录日 · ${date(first)}${date(first)!==date(latest)?" 至 "+date(latest):""}</small>
       <div class="pj-route">${rows.length===1 ? "" : `<div><small>最早记录</small><b>${esc(first.n.title)}</b></div><span aria-hidden="true">→</span>`}
       <div><small>最近更新</small><b>${esc(latest.n.title)}</b></div></div></div>
-      <div class="pj-heading"><h4>演化时间线</h4><button data-order>${oldestFirst ? "最早在前" : "最新在前"} ↕</button></div>
-      <small>仅合并当前分支的生效依据。需求不代表已交付，记录时间不代表业务生效时间。</small>
+      ${children ? `<div class="pj-children">${children.map(p=>`<button data-journey="${indices.get(p)}"><span>${esc(p.name)}</span><small>${p.rows.length} 条</small>${I("ChevronRight")}</button>`).join("")}</div>` : ""}
+      ${parent ? `<details class="pj-source pj-evidence"><summary>Astra 推断归属 · ${current.evidence.length} 条依据</summary>${current.evidence.map(n=>history(n,n.title)).join("")}</details>` : ""}
+      <div class="pj-heading"><h4>${children ? "合并时间线" : "演化时间线"}</h4><button data-order>${oldestFirst ? "最早在前" : "最新在前"} ↕</button></div>
+      <small>${children ? "父子关系由 Astra 推断。以下记录按当前分支合并去重，子项目进展不代表父项目的正式进度。" : "仅合并当前分支的生效依据。需求不代表已交付，记录时间不代表业务生效时间。"}</small>
       <ol>${sorted.slice(0,journeyLimit).map((r,i)=>{
         const {n,proof}=r;
         const copy=proof ? n.body.replace(/^\d{4}-\d\d-\d\d，Codex 项目需求「.*?」。/,"") : n.body;
         return `<li>${!i||date(r)!==date(sorted[i-1]) ? `<time>${date(r)}</time>` : ""}
           <div class="pj-heading"><b>${esc(n.title)}</b><span>${r.changed ? change+" · " : ""}${esc(label(r))}</span></div>
           <p class="bodycopy">${esc(copy.length>220 ? copy.slice(0,220)+"…" : copy)}</p>
+          ${children ? `<small class="pj-origin">来源项目 · ${esc([...r.sources].join("、"))}</small>` : ""}
           <small>${esc(r.reason)} · ${proof ? proof.count+" 条用户消息 · 来源" : "记录"}于 ${date(r)} · ${esc(n.client)}</small>
           <div class="pj-source">${history(n,"查看依据")}${r.copies.map(m=>history(m,"同文来源")).join("")}</div></li>`;
       }).join("")}</ol>
@@ -2458,6 +2526,17 @@ function discoveryPanel(root, onSelect, preferred) {
       if (!b) return;
       if (b.hasAttribute("data-generate")) evolutionPreview(view,current);
       else if (b.hasAttribute("data-project-network")) window.recallNetwork.openProject(name,branch);
+      else if (b.hasAttribute("data-expand")) {
+        const p = projects[Number(b.dataset.expand)];
+        if (expandedFamilies.has(p.key)) {
+          expandedFamilies.delete(p.key);
+          if (p===parent) return pick(indices.get(p));
+        } else expandedFamilies.add(p.key);
+        const top = area.querySelector("nav").scrollTop;
+        drawJourney();
+        area.querySelector("nav").scrollTop = top;
+        area.querySelector(`[data-expand="${b.dataset.expand}"]`).focus({preventScroll:true});
+      }
       else if (b.hasAttribute("data-journey")) pick(b.dataset.journey);
       else if (b.hasAttribute("data-order")) { oldestFirst=!oldestFirst; drawJourney(); }
       else if (b.hasAttribute("data-more")) { journeyLimit+=8; drawJourney(); }
@@ -2631,7 +2710,7 @@ function discoveryPanel(root, onSelect, preferred) {
       if (!view.enabled) selected = "";
       render();
       const waiting = !["paused", "local"].includes(policy?.mode) && view.groups.some(g=>g.topic===selected && ["running","queued"].includes(g.brief?.state));
-      if ((view.pending && !selected) || waiting || view.auto_status?.state==="running") timer = setTimeout(()=>load(), 5000);
+      if ((view.pending && !selected) || waiting || view.auto_status?.state==="running" || view.auto_status?.hierarchy==="running") timer = setTimeout(()=>load(), 5000);
     } catch (e) {
       if (visible()) {
         root.innerHTML = '<p role="alert">未能核对项目关联，请刷新后重试。</p>' + op("overview","刷新");
@@ -2647,7 +2726,7 @@ function discoveryPanel(root, onSelect, preferred) {
       // filtering and refreshing discovery must leave the user's branch intact.
       if (topic != null) {
         selected = view.groups[Number(topic)].topic;
-        const project = root.querySelector(".pj-evolution").projects.find(p=>p.name===selected && !p.branch);
+        const project = root.querySelector(".pj-evolution").projects.flatMap(p=>[p,...(p.children || [])]).find(p=>p.name===selected && !p.branch);
         if (project) { journeyKey=project.key; journeyLimit=8; }
         onSelect(selected);
       }

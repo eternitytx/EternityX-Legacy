@@ -247,11 +247,11 @@ const workspace = (() => {
       $("#wsProjectCount").textContent=total.toLocaleString("zh-CN");
       const lead=suggestions[0] || proposals[0] || journeys[0];
       const listed=[...proposals,...journeys].filter(p=>p!==lead).slice(0,3);
-      const hint=p=>p.automatic?"Astra 自动建档":p.pending?"候选项目":p.rows.some(r=>r.n.record)?"已建档":"自动关联";
+      const hint=p=>p.children?"Astra 推断 · "+p.children.length+" 个子项目":p.automatic?"Astra 自动建档":p.pending?"候选项目":p.rows.some(r=>r.n.record)?"已建档":"自动关联";
       root.innerHTML=`<div class="split"><h2>项目演化</h2>${action("全部项目","route projects","ArrowRight","action")}</div>
         ${dailyProjectStatus(data.auto_status)}
         ${lead ? `<div class="ws-lead">
-          <small>${lead.automatic?"Astra 自动建档":lead.pending?"建议关联":suggestions.length?"建议建档":"最近更新"} · ${lead.rows.length} 条依据</small>
+          <small>${lead.children || lead.automatic ? hint(lead) :lead.pending?"建议关联":suggestions.length?"建议建档":"最近更新"} · ${lead.rows.length} 条依据</small>
           <h3 class="truncate">${esc(journeyName(lead))}</h3>
           <p class="truncate">${esc(lead.rows.at(-1).n.title)}</p>
           ${lead.rows.length>1?`<p class="truncate">→ ${esc(lead.rows[0].n.title)}</p>`:""}

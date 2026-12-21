@@ -76,7 +76,7 @@ def collect(db, who, queue, generation, *, only=None):
 
 
 @local_scan()
-def visible(db, who, queue, refs, *, previews=None):
+def visible(db, who, queue, refs, *, previews=None, materials=None):
     """Recheck source rights and the stricter live private project projection."""
     import daily_full
 
@@ -117,5 +117,10 @@ def visible(db, who, queue, refs, *, previews=None):
                 previews[uid, rev] = dict(title=title[:120], body=body[:220])
         except agent_tools.Obsolete:
             continue
+        if materials is not None:
+            # Share this exact authorised representation with the hierarchy pass.
+            # Do not copy the raw record or discard the worker's redactions.
+            materials[uid, rev] = dict(id=uid, revision=rev, title=item["title"], paragraphs=item["paragraphs"],
+                                       updated=note["updated"], life=note["life"], branch=note["branch"])
         result.add((uid, rev))
     return result

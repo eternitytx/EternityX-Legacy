@@ -77,17 +77,22 @@ function networkData(tree, snapshot, discovery, member, label, ready) {
     }
   }
   if (discovery) {
+    function projectHub(p) {
+      const hub = add("p:" + p.key, journeyName(p), "project", "project");
+      for (const item of p.ownRows || p.rows)
+        link(hub, nodes.get(item.n.id), "project", item.role ? "Astra · " + item.role : item.reason);
+      return hub;
+    }
     for (const p of projectJourneys(
       discovery.groups,
       discovery.archives,
       nodes,
       discovery.auto_projects,
+      discovery.auto_families,
     )) {
-      const name = p.name + (p.branch ? " / " + p.branch : "");
-      const hub = add("p:" + p.key, name, "project", "project");
-      for (const item of p.rows) {
-        link(hub, nodes.get(item.n.id), "project", item.role ? "Astra · " + item.role : item.reason);
-      }
+      const hub = projectHub(p);
+      for (const child of p.children || [])
+        link(hub, projectHub(child), "guess", "Astra 推断 · 子项目", true);
     }
   }
   return { nodes, edges };
@@ -421,6 +426,7 @@ window.recallNetwork = (() => {
             ? {
                 groups: d.groups,
                 auto_projects: d.auto_projects,
+                auto_families: d.auto_status && d.auto_families,
                 archives:
                   window.recallAutomation?.archivesFor?.(
                     d.archives,

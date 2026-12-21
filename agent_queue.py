@@ -17,6 +17,7 @@ import retrieval_feedback
 import lookup_policy
 import lookup_review
 import astra_decisions
+import astra_register
 import retrieval_policy
 import retrieval_optimizer
 import automatic_lookup
@@ -245,6 +246,7 @@ class Queue:
                 + history_index.SCHEMA
                 + astra_full.SCHEMA
                 + astra_daily.SCHEMA
+                + astra_register.SCHEMA
                 + semantic_store.SCHEMA
                 + retrieval_policy.SCHEMA
             )
@@ -575,7 +577,8 @@ class Queue:
                 if cloud and not maintained and not self.stop.is_set():
                     import draft_review
                     maintained = (draft_review.tick(self) or astra_decisions.tick(self) or lookup_review.tick(self)
-                                  or astra_decisions.suggestions(self) or retrieval_optimizer.tick(self)
+                                  or astra_register.tick(self) or astra_decisions.suggestions(self)
+                                  or retrieval_optimizer.tick(self)
                                   or brain_loop.batch(self) or astra_full.batch(self) or horizon_loop.batch(self)
                                   or semantic_loop.batch(self))
                 if not cloud and not maintained and not self.stop.is_set():

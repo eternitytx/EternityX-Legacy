@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const path = require("node:path");
 const navigate = require("./navigation.cjs");
 const origin = "https://studio.invalid/";
-async function check(browser, width) {
+async function check(browser, width, auto=false) {
   const p = await browser.newPage({viewport:{width,height:850}});
   p.setDefaultTimeout(5000);
   const user="测试账户";
@@ -19,6 +19,13 @@ async function check(browser, width) {
   const checks=notes.slice(0,3).map((n,i)=>({id:n.id,revision:2,state:"approved",count:4,at:"2026-12-1"+(5+i)+"T02:00:00Z"}));
   const links=notes.map((n,i)=>({id:n.id,revision:i===5?1:2,title:n.title,branch:i===3?"mobile":"",
     state:i===6?"reject":i===7?"pending":"auto",facet:"项目需求",reason:"已核对来源工作目录与项目主题"}));
+  const registered = auto ? {
+    auto_status:{day:"2026-12-18",hour:3,state:"done"},
+    auto_projects:[{name:"Recall",branch:"",refs:links.map((l,i)=>({
+      id:l.id,revision:l.revision,role:i===2?"决策":"需求",changed:i===2
+    }))}]
+  } : {};
+  if (auto) links[1].state="pending";
   await p.route("**/*",r=>{
     const req=r.request(),uri=new URL(req.url()).pathname;
     const json=data=>r.fulfill({json:data});
@@ -26,7 +33,7 @@ async function check(browser, width) {
     if (/^\/(?:\w+\.(?:css|js))?$/.test(uri)) return r.fulfill({path:path.join(__dirname,"../studio",uri==="/"?"index.html":uri)});
     if (uri==="/studio/session") return json({session:"fixture"});
     if (uri==="/studio/state") return json({notes,user,project:"样本",draft_reviews:checks,clients:[],calls:[],library:{},prefs:{theme:"a",mode:"light"}});
-    if (uri==="/studio/discovery") return json({enabled:true,groups:[{topic:"Recall",active:3,links}],providers:[],version:"demo"});
+    if (uri==="/studio/discovery") return json({...registered,enabled:true,groups:[{topic:"Recall",active:3,links}],providers:[],version:"demo"});
     if (uri==="/studio/dossier") return json({items:[]});
     if (uri==="/studio/memories") {
       const b=req.postDataJSON();
@@ -41,6 +48,19 @@ async function check(browser, width) {
   const lead=p.locator(".ws-lead");
   await lead.waitFor();
   assert.equal(await p.locator("#wsProjectCount").innerText(),"1");
+  if (auto) {
+    assert.match(await lead.innerText(),/Astra 自动建档 · 3 条依据/);
+    await lead.getByText("查看项目演化").click();
+    const timeline=p.locator(".pj-evolution");
+    await timeline.getByText("项目演化",{exact:true}).waitFor();
+    assert.equal(await timeline.locator("li").count(),3);
+    assert.match(await timeline.innerText(),/本轮更新 · 决策/);
+    assert.doesNotMatch(await timeline.innerText(),/生成演化|待核对|已排除|移动端筛选/);
+    assert.equal(await p.locator("#addRecord").isVisible(),false);
+    if (process.env.AGENT_OUT) await p.screenshot({path:process.env.AGENT_OUT+"/auto.png"});
+    assert.deepEqual(errors,[]);
+    return p.close();
+  }
   assert.match(await lead.innerText(),/建议建档 · 3 条依据/);
   await lead.locator("[data-build]").click();
   const builder=p.locator("#evolutionBuilder");
@@ -79,7 +99,7 @@ async function check(browser, width) {
 }
 (async()=>{
   const b=await chromium.launch({executablePath:process.env.CHROME_PATH||"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",args:["--disable-background-networking"]});
-  try { for (const width of [1366,390,320]) await check(b,width); }
+  try { await check(b,1366,true); for (const width of [1366,390,320]) await check(b,width); }
   finally { await b.close(); }
   console.log("Project history, branches, scope, chronology and automatic review undo passed");
 })();

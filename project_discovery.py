@@ -330,6 +330,8 @@ def overview(db, actor, encoder, providers, *, queue=None):
     project_briefs.describe(db, who, data, providers or {})
     if active and queue and actor["access"] == "studio" and actor["private"]:
         import astra_knowledge
+        import astra_register
+        astra_register.present(db, who, queue, data)
         private = astra_knowledge.current(db, who, queue)
         if private and not private.get("building") and (private.get("profiles") or private.get("proposals")):
             # Private archives never enter the formal groups, model summaries

@@ -2154,11 +2154,11 @@ function linkEvidence(group, link, visibleIds) {
   return {own, valid:!!own, html};
 }
 
-function projectJourneys(groups, archives, visibleIds) {
+function projectJourneys(groups, archives, visibleIds, registered) {
   const map = new Map(), veto = new Set();
   const key = (name, branch) => JSON.stringify([name.normalize("NFKC").trim().toLowerCase(),branch || ""]);
   const reviews = new Map((store.draft_reviews || []).filter(d => ["approved","confirmed"].includes(d.state)).map(d => [d.id,d]));
-  function add(name,branch,n,reason) {
+  function add(name,branch,n,reason,ref) {
     if (!name || !n || (visibleIds && !visibleIds.has(n.id)) || n.kind === "entity" || veto.has(key(name,branch)+n.id)) return;
     const k = key(name,branch);
     if (!map.has(k)) map.set(k,{name,branch,key:k,items:new Map()});
@@ -2167,9 +2167,28 @@ function projectJourneys(groups, archives, visibleIds) {
     const r = reviews.get(n.id);
     const proof = r?.revision===n.revision ? r : null;
     const at = Date.parse(proof?.at || n.updated);
-    items.set(n.id,{n, reason, proof, at:Number.isFinite(at) ? at : 0});
+    items.set(n.id,{n, reason, proof, role:ref?.role, changed:ref?.changed, at:Number.isFinite(at) ? at : 0});
+  }
+  if (registered) {
+    // Match every voted revision against the fresh private view, including
+    // branch, supporting evidence and explicit exclusions. Local clusters
+    // without an Astra decision stay in the optional discovery details.
+    for (const p of registered) {
+      const g = groups.find(g=>g.topic===p.name);
+      if (!g) continue;
+      const refs = new Map();
+      for (const ref of p.refs) {
+        const l = g.links.find(l=>l.branch===p.branch && l.id===ref.id && l.revision===ref.revision);
+        if (!l || l.conflict || l.state==="reject") continue;
+        const {own,valid} = linkEvidence(g,l,visibleIds);
+        if (valid && own.kind!=="entity" && (!visibleIds || visibleIds.has(ref.id))) refs.set(ref.id,{own,ref});
+      }
+      if (refs.size < 2) continue;
+      for (const {own,ref} of refs.values()) add(p.name,p.branch,own,"Astra 自动归档",ref);
+    }
   }
   for (const g of groups) for (const l of g.links) {
+    if (registered && l.state!=="accept") continue;
     const {valid,own} = linkEvidence(g,l,visibleIds);
     if (!valid || !["auto","accept"].includes(l.state)) {
       veto.add(key(g.topic,l.branch)+l.id);
@@ -2177,7 +2196,7 @@ function projectJourneys(groups, archives, visibleIds) {
     }
     add(g.topic,l.branch,own,l.state==="accept" ? "本人确认关联" : l.reason || "自动关联");
   }
-  for (const p of archives) {
+  for (const p of registered ? [] : archives) {
     const refs = [...(p.evidence || []),...(p.timeline || [])];
     if (!p.name || !refs.every(r=>(!visibleIds || visibleIds.has(r.id)) && projectNote(r.id,r.revision,p.name,p.branch || ""))) continue;
     for (const r of refs) add(p.name,p.branch,visiblePrivateVersion(r.id,r.revision),"私人档案");
@@ -2192,8 +2211,8 @@ function projectJourneys(groups, archives, visibleIds) {
       if (seen.has(fingerprint)) seen.get(fingerprint).copies.push(item.n);
       else seen.set(fingerprint,{...item,copies:[]});
     }
-    return {...p,rows:[...seen.values()]};
-  }).sort((a,b)=>Number(b.rows.length>1)-Number(a.rows.length>1) || b.rows[0].at-a.rows[0].at);
+    return {...p,automatic:[...seen.values()].some(r=>r.role),rows:[...seen.values()]};
+  }).sort((a,b)=>Number(b.automatic)-Number(a.automatic) || Number(b.rows.length>1)-Number(a.rows.length>1) || b.rows[0].at-a.rows[0].at);
 }
 
 // Dashboard and graph share a read for one authorized state only. The project
@@ -2213,12 +2232,13 @@ function discoverySnapshot() {
 }
 const journeyName = p => p.name + (p.branch ? " / " + p.branch : "");
 const journeyDate = r => r.at ? new Date(r.at+28800000).toISOString().slice(0,10) : "日期待核对";
-const journeyLabel = r => r.n.record ? recordLabel(r.n.record) : r.proof ? "需求" : kinds[r.n.kind] || "关联记忆";
+const journeyLabel = r => r.n.record ? recordLabel(r.n.record) : r.role || (r.proof ? "需求" : kinds[r.n.kind] || "关联记忆");
 const projectTotal = journeys => new Set(journeys.map(p=>p.name.trim().normalize("NFKC").toLowerCase())).size;
 function projectOptions(data) {
   const groups = data.enabled ? data.groups : [];
   const archives = data.enabled ? window.recallAutomation.archivesFor(data.archives,data.semantics) : [];
-  const journeys = projectJourneys(groups,archives);
+  const journeys = projectJourneys(groups,archives,undefined,data.auto_projects);
+  if (data.auto_status) return {journeys,archives,proposals:[],suggestions:[],options:[]};
   // Pending evidence can be previewed, but never appears on a live timeline.
   const candidates = new Map();
   for (const group of groups) for (const l of group.links) {
@@ -2329,6 +2349,13 @@ function bindRecordFieldsPreview(editor,p,rows,session) {
   };
 }
 
+function dailyProjectStatus(status) {
+  if (!status) return "";
+  const state = {waiting:"等待首次整理", running:"正在整理", interrupted:"本轮中断", error:"本轮未完成", budget:"本轮预算不足"};
+  return "Astra 每日 " + String(status.hour).padStart(2,"0") + ":00（北京时间）起自动建档和更新" +
+    (state[status.state] ? " · "+state[status.state] : "") + (status.day ? " · 最近整理 "+status.day : "");
+}
+
 function discoveryPanel(root, onSelect, preferred) {
   let view, policy, selected = "", filter = "", busy = false, timer;
   const names = {auto:"自动关联", accept:"本人确认", pending:"待核对", reject:"已排除"};
@@ -2340,10 +2367,12 @@ function discoveryPanel(root, onSelect, preferred) {
   function drawJourney() {
     const area = root.querySelector(".pj-evolution");
     if (!area) return;
-    const projects = area.projects;
+    const projects = area.projects, auto = view.auto_status;
+    const status = auto ? `<p class="description">${esc(dailyProjectStatus(auto))}</p>` : "";
     if (!projects.length) {
       const suggested = projectOptions(view).proposals[0];
-      area.innerHTML = '<h3>项目演进</h3>' + (suggested ?
+      area.innerHTML = '<h3>项目演化</h3>' + status + (auto ?
+        '<p>还没有符合条件的项目。Astra 会从有共同目标和多条独立依据的记忆中自动建档。</p>' : suggested ?
         `<p>建议创建「${esc(journeyName(suggested))}」 · ${suggested.rows.length} 条候选依据</p><button class="primary">预览关联建议</button>` :
         '<p class="description">开启自动发现或添加正式里程碑后，这里会按时间串起项目变化。</p>');
       if (suggested) area.querySelector("button").onclick=()=>evolutionPreview(view,suggested);
@@ -2359,22 +2388,22 @@ function discoveryPanel(root, onSelect, preferred) {
     const sorted = oldestFirst ? [...rows].reverse() : rows;
     const history = (n,text)=>action(text+" · v"+n.revision,"historyFor "+n.id,"History","action");
     const option = p=>esc(p.name)+(p.branch ? " / "+esc(p.branch) : "")+" · "+p.rows.length;
-    area.innerHTML = `<div class="pj-heading"><h3>项目演进</h3><small>${projects.length} 个项目与分支</small>
-      <button type="button" data-generate>生成演化</button>
+    area.innerHTML = `<div class="pj-heading"><h3>项目演化</h3><small>${projectTotal(projects)} 个项目${auto ? " · "+projects.filter(p=>p.automatic).length+" 份自动档案" : ""}</small>
+      ${auto ? "" : '<button type="button" data-generate>生成演化</button>'}
       ${window.recallNetwork ? '<button type="button" data-project-network>查看脑图</button>' : ""}
-      <select aria-label="查看项目演进">${projects.map((p,i)=>`<option value="${i}" ${p===current ? "selected" : ""}>${option(p)}</option>`).join("")}</select></div>
-      <div class="pj-frame"><nav aria-label="项目与分支">${projects.map((p,i)=>`<button data-journey="${i}" aria-pressed="${p===current}"><span>${esc(p.name)}${p.branch?" / "+esc(p.branch):""}</span><small>${p.rows.length}</small></button>`).join("")}</nav>
-      <div class="pj-track"><div class="pj-summary"><div class="pj-heading"><h2>${esc(name)}${branch?" / "+esc(branch):""}</h2><span>${confirmed ? "最近确认 · "+esc(stages[confirmed.n.record.stage]) : "阶段未确认"}</span></div>
+      <select aria-label="查看项目演化">${projects.map((p,i)=>`<option value="${i}" ${p===current ? "selected" : ""}>${option(p)}</option>`).join("")}</select></div>
+      ${status}<div class="pj-frame"><nav aria-label="项目与分支">${projects.map((p,i)=>`<button data-journey="${i}" aria-pressed="${p===current}"><span>${esc(p.name)}${p.branch?" / "+esc(p.branch):""}</span><small>${p.rows.length}</small></button>`).join("")}</nav>
+      <div class="pj-track"><div class="pj-summary"><div class="pj-heading"><h2>${esc(name)}${branch?" / "+esc(branch):""}</h2><span>${confirmed ? "最近确认 · "+esc(stages[confirmed.n.record.stage]) : current.automatic ? "Astra · "+esc(label(latest)) : "阶段未确认"}</span></div>
       <small>${rows.length} 条记忆 · ${new Set(rows.map(date)).size} 个记录日 · ${date(first)}${date(first)!==date(latest)?" 至 "+date(latest):""}</small>
       <div class="pj-route">${rows.length===1 ? "" : `<div><small>最早记录</small><b>${esc(first.n.title)}</b></div><span aria-hidden="true">→</span>`}
       <div><small>最近更新</small><b>${esc(latest.n.title)}</b></div></div></div>
-      <div class="pj-heading"><h4>变化记录</h4><button data-order>${oldestFirst ? "最早在前" : "最新在前"} ↕</button></div>
+      <div class="pj-heading"><h4>演化时间线</h4><button data-order>${oldestFirst ? "最早在前" : "最新在前"} ↕</button></div>
       <small>仅合并当前分支的生效依据。需求不代表已交付，记录时间不代表业务生效时间。</small>
       <ol>${sorted.slice(0,journeyLimit).map((r,i)=>{
         const {n,proof}=r;
         const copy=proof ? n.body.replace(/^\d{4}-\d\d-\d\d，Codex 项目需求「.*?」。/,"") : n.body;
         return `<li>${!i||date(r)!==date(sorted[i-1]) ? `<time>${date(r)}</time>` : ""}
-          <div class="pj-heading"><b>${esc(n.title)}</b><span>${esc(label(r))}</span></div>
+          <div class="pj-heading"><b>${esc(n.title)}</b><span>${r.changed?"本轮更新 · ":""}${esc(label(r))}</span></div>
           <p class="bodycopy">${esc(copy.length>220 ? copy.slice(0,220)+"…" : copy)}</p>
           <small>${esc(r.reason)} · ${proof ? proof.count+" 条用户消息 · 来源" : "记录"}于 ${date(r)} · ${esc(n.client)}</small>
           <div class="pj-source">${history(n,"查看依据")}${r.copies.map(m=>history(m,"同文来源")).join("")}</div></li>`;
@@ -2476,9 +2505,13 @@ function discoveryPanel(root, onSelect, preferred) {
     const projectCount = projectTotal(journeys);
     const waiting = groups.reduce((n,g) => n + count(g,"pending"), 0);
     const current = groups.find(g => g.topic === selected);
-    root.innerHTML = `<section class="pj-evolution"></section><div class="pd-head"><h3>自动发现</h3>
+    const auto = view.auto_status;
+    const expanded = selected || root.querySelector(".pj-sources")?.open;
+    root.innerHTML = `<section class="pj-evolution"></section>
+      ${auto ? `<details class="pj-sources" ${expanded?"open":""}><summary>发现线索与来源管理 · ${groups.length} 组</summary>` : ""}
+      <div class="pd-head"><h3>自动发现</h3>
       ${enabled ? op("overview","刷新") + op("disable","关闭发现") : op("enable","开启发现")}</div>
-      <p class="description">${enabled ?
+      <p class="description">${auto ? "这里保留本地发现的全部线索。Astra 自动筛选，未入选的线索无需处理。" : enabled ?
         `${projectCount} 个项目${archives.length ? " · "+archives.length+" 份私人档案" : ""} · ${active.reduce((n,g)=>n+g.active,0)} 条生效关联 · ${waiting} 条待核对${pending ? " · 还有 " + pending + " 条待分析" : ""}` :
         "在本机分析当前空间的私人记忆，按项目名称和向量相似度关联。仅生效关联参与项目接续，可随时关闭。"}</p>
       ${journeys.length && proposals.length ? `<div class="pd-head"><h4>建档建议</h4>${proposals.slice(0,3).map((p,i)=>
@@ -2487,10 +2520,17 @@ function discoveryPanel(root, onSelect, preferred) {
       ${enabled ? window.recallAutomation?.relationPanel?.(view.semantics,"projects") || "" : ""}
       ${groups.length ? `<div class="pd-grid">${groups.map((g,k) =>
         `<button type="button" data-topic="${k}" aria-pressed="${g===current}">
-          <strong>${esc(g.topic)}</strong><small>${g.active ? g.active+" 条关联" : count(g,"pending") ? "候选项目" : !g.links.length && g.handover ? "项目交接" : "已排除"}${count(g,"pending") ? " · "+count(g,"pending")+" 条待核对" : ""}</small>
+          <strong>${esc(g.topic)}</strong><small>${g.active ? g.active+" 条关联" : count(g,"pending") ? "候选项目" : !g.links.length && g.handover ? "项目交接" : "已排除"}${count(g,"pending") ? " · "+count(g,"pending")+(auto?" 条线索":" 条待核对") : ""}</small>
         </button>`).join("")}</div>` : ""}
       ${(view.inactive || []).map(t=>`<p>暂停整理 · ${esc(t)} ${op("brief_off","关闭并清除摘要",t)}</p>`).join("")}
-      <div class="pd-links"></div><p class="err" role="alert"></p>`;
+      <div class="pd-links"></div>${auto?"</details>":""}<p class="err" role="alert"></p>`;
+    if (auto) {
+      const manual = root.parentNode.querySelector(".pj-manual");
+      if (manual && !manual.dataset.ready) {
+        manual.dataset.ready="1";
+        if (!preferred?.topic || preferred.journey) manual.open=false;
+      }
+    }
     root.querySelector(".pj-evolution").projects = journeys;
     for (const b of root.querySelectorAll("[data-proposal]"))
       b.onclick=()=>evolutionPreview(view,proposals[b.dataset.proposal]);
@@ -2544,10 +2584,9 @@ function discoveryPanel(root, onSelect, preferred) {
       }
       else if (action==="brief_off") payload.topic=id;
       else if (id) payload.ids=[id];
-      const [data, current] = await Promise.all([
-        api("studio/discovery",payload,"POST",visible),
-        window.recallAutomation?.optional(visible),
-      ]);
+      const fresh = () => api("studio/discovery",payload,"POST",visible);
+      const data = await (!view && action==="overview" && !preferred?.discover ? discoverySnapshot() : fresh());
+      const current = data?.auto_status ? {mode:"managed"} : await window.recallAutomation?.optional(visible);
       if (!visible() || !Array.isArray(data?.groups)) return;
       discoveryReads.set(store,{at:Date.now(),request:Promise.resolve(data)});
       if (action !== "overview") branches.invalidate();
@@ -2556,7 +2595,7 @@ function discoveryPanel(root, onSelect, preferred) {
       if (!view.enabled) selected = "";
       render();
       const waiting = !["paused", "local"].includes(policy?.mode) && view.groups.some(g=>g.topic===selected && ["running","queued"].includes(g.brief?.state));
-      if ((view.pending && !selected) || waiting) timer = setTimeout(()=>load(), 5000);
+      if ((view.pending && !selected) || waiting || view.auto_status?.state==="running") timer = setTimeout(()=>load(), 5000);
     } catch (e) {
       if (visible()) {
         root.innerHTML = '<p role="alert">未能核对项目关联，请刷新后重试。</p>' + op("overview","刷新");
@@ -2594,16 +2633,17 @@ function discoveryPanel(root, onSelect, preferred) {
 }
 
 async function dossierDialog(preferred) {
-  workspace.mount("projects", "项目档案", '<div id="dossier">正在读取本人私有记录…</div>');
+  workspace.mount("projects", "项目档案", '<div id="dossier"><section id="discovery"><h3>项目演化</h3><p>正在读取项目依据…</p></section><details class="pj-manual" open><summary>手动里程碑与回看</summary><div id="pj-records"></div></details></div>');
   const root = $("#dossier");
   try {
     const visible = () => root.isConnected;
+    let selectProject = () => {};
+    const collapseOther = discoveryPanel(root.querySelector("#discovery"), topic=>selectProject(topic), preferred);
     const data = await api("studio/dossier", undefined, "GET", visible);
     if (!visible()) return;
     const { items } = data;
     const topics = [...new Set(items.map((n) => n.record.topic))];
-    root.innerHTML = `
-      <section id="discovery"></section>
+    root.querySelector("#pj-records").innerHTML = `
       <div class="milestone-title"><h3>正式里程碑</h3><small>${items.length ? topics.length + " 个主题 · " + items.length + " 条记录" : "尚未手动登记"}</small></div>
       <div class="libline">
         ${topics.length ? '<select aria-label="筛选项目主题" id="topics"></select>' : ""}
@@ -2637,7 +2677,7 @@ async function dossierDialog(preferred) {
       present = $("#present"),
       time = $("#asOf");
     let generation = 0, selectedTopic = "";
-    const collapseOther = discoveryPanel(root.querySelector("#discovery"), topic => {
+    selectProject = topic => {
       if (topic === selectedTopic) return;
       // A discovered name is only a temporary choice, never a saved record.
       if (select) {
@@ -2665,7 +2705,7 @@ async function dossierDialog(preferred) {
       add.hidden = false;
       $("#reviewEntry").hidden = false;
       list.textContent = select ? "该项目暂无正式里程碑。" : "当前项目为「" + topic + "」。该项目暂无正式里程碑。";
-    }, preferred);
+    };
     add.onclick = () => edit("", selectedTopic);
     if (!topics.length) {
       $("#timeHelp").hidden = true;
@@ -2790,7 +2830,7 @@ async function dossierDialog(preferred) {
       }
     };
   } catch (e) {
-    if (root.isConnected) root.textContent = "无法加载项目档案。" + e.message;
+    if (root.isConnected) root.querySelector("#pj-records").textContent = "无法读取手动里程碑。";
   }
 }
 

@@ -81,6 +81,7 @@ function networkData(tree, snapshot, discovery, member, label, ready) {
       discovery.groups,
       discovery.archives,
       nodes,
+      discovery.auto_projects,
     )) {
       const name = p.name + (p.branch ? " / " + p.branch : "");
       const hub = add("p:" + p.key, name, "project", "project");
@@ -420,6 +421,7 @@ window.recallNetwork = (() => {
           projects = d.enabled
             ? {
                 groups: d.groups,
+                auto_projects: d.auto_projects,
                 archives:
                   window.recallAutomation?.archivesFor?.(
                     d.archives,

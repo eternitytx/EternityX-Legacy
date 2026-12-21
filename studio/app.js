@@ -571,6 +571,11 @@ async function refresh(initial = false, background = false, stillCurrent) {
   if (stillCurrent && !stillCurrent()) return;
   if (current !== refreshId || !token) return;
   if (background && (modal.open || document.hidden || userTyping())) return;
+  if (store && (saved.user !== store.user || saved.project !== store.project)) {
+    branches.leave(true);
+    resetMemoryView();
+    idx = category = categoryQuery = query = log = until = "";
+  } else if (store && !$("#graph")) branches.invalidate();
   store = saved;
   if (initial) {
     theme = store.prefs.theme || "a";
@@ -652,12 +657,13 @@ function viewAs(v) {
   // Keep separate selections when the list and the graph have different
   // filters. A first visit can follow a compatible selection in the other pane.
   const previous = noteFor(idx);
-  const overview = v === 0 && ["home", "calls"].includes(workspace.current);
+  const resume = v === 0 && branches.resume();
+  const overview = v === 0 && !resume && ["home", "calls"].includes(workspace.current);
   if (overview) {
     category = categoryQuery = until = paneSelection[0] = "";
     branches.focus();
   }
-  const candidate = !overview && (noteFor(paneSelection[v]) || (view !== 2 && previous));
+  const candidate = !overview && (noteFor(paneSelection[v]) || (!resume && view !== 2 && previous));
   view = v;
   idx = "";
   if (
@@ -2399,6 +2405,7 @@ function discoveryPanel(root, onSelect) {
         window.recallAutomation?.optional(visible),
       ]);
       if (!visible() || !Array.isArray(data?.groups)) return;
+      if (action !== "overview") branches.invalidate();
       view = data;
       policy = current;
       if (!view.enabled) selected = "";

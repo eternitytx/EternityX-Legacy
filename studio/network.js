@@ -357,10 +357,14 @@ window.recallNetwork = (() => {
     () => `<div class="net-switch" role="group" aria-label="图谱布局">
     <button data-layout="net" aria-pressed="${enabled}">关系脑图</button>
     <button data-layout="tree" aria-pressed="${!enabled}">分支图</button></div>`;
-  function reset(clear = false) {
+  function detach() {
     observer?.disconnect();
+    observer = null;
     cancelAnimationFrame(frame);
-    source = scene = observer = camera = waiting = null;
+  }
+  function reset(clear = false) {
+    detach();
+    source = scene = camera = waiting = null;
     projectState = selection = term = filter = pending = "";
     initial = true;
     local = linked = false;
@@ -1093,6 +1097,8 @@ window.recallNetwork = (() => {
   }
   return {
     reset,
+    detach,
+    get failed() { return projectState === "failed"; },
     prepare,
     mount,
     markup,

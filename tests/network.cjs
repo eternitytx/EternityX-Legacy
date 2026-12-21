@@ -97,6 +97,12 @@ const state = {
       viewport: { width: 1660, height: 960 },
     });
     const errors = [];
+    let snapshots = 0, overviews = 0;
+    page.on("request", req => {
+      const uri = new URL(req.url()).pathname;
+      if (uri === "/studio/caretaker" && req.postDataJSON().op === "graph.snapshot") snapshots++;
+      if (uri === "/studio/discovery" && req.postDataJSON().op === "overview") overviews++;
+    });
     page.on("pageerror", (e) => errors.push(e.message));
     page.setDefaultTimeout(4400);
     await page.route("**/*", (route) => {
@@ -166,6 +172,39 @@ const state = {
     await loc('[data-net="local"]').click();
     assert.equal(await count.innerText(), "4 节点 · 5 连线");
     await shot("project");
+    await loc(".net-bar input").fill("海星");
+    await loc('[data-net="local"]').click();
+    await page.evaluate(() => {
+      const solve = placeNetwork;
+      window.layoutCount = 0;
+      const { arc, clearRect } = CanvasRenderingContext2D.prototype;
+      CanvasRenderingContext2D.prototype.clearRect = function(...args) {
+        this.canvas.dots = [];
+        return clearRect.apply(this, args);
+      };
+      CanvasRenderingContext2D.prototype.arc = function(...args) {
+        this.canvas.dots?.push(args.slice(0, 3));
+        return arc.apply(this, args);
+      };
+      placeNetwork = (...args) => { window.layoutCount++; return solve(...args); };
+    });
+    await loc("[data-cmd=netPlus]").click();
+    const positions = async () => {
+      await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+      await page.waitForFunction(() => document.querySelector("canvas#map")?.dots?.length);
+      return loc("canvas#map").evaluate(canvas => canvas.dots);
+    };
+    const before = await positions();
+    for (const route of ["list", "home"]) {
+      await navigate(page, route);
+      await navigate(page, "map");
+      await loc("canvas#map").waitFor();
+      const after = await positions();
+      assert.deepEqual([snapshots, overviews, await page.evaluate(() => window.layoutCount)], [1, 1, 0]);
+      assert.equal(await loc(".net-bar input").inputValue(), "海星");
+      assert.equal(await count.innerText(), "4 节点 · 5 连线");
+      assert.deepEqual(after, before);
+    }
     await loc("[data-overview]").click();
     const find = loc(".net-bar input");
     await find.fill(notes[2].title);
@@ -211,6 +250,11 @@ const state = {
       );
       await shot("constellation-" + width);
     }
+    const previous = [snapshots, overviews];
+    await loc("[data-cmd=reloadData]").click();
+    await page.getByText("已更新", { exact: true }).waitFor();
+    await page.waitForFunction(() => document.querySelector(".net-msg")?.textContent !== "正在核对关联…");
+    assert.deepEqual([snapshots, overviews], previous.map(n => n + 1));
     assert.deepEqual(errors, []);
     console.log("Network and project navigation passed");
   } finally {

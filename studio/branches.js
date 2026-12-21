@@ -145,6 +145,8 @@ const branches = (() => {
   const empty = { nodes: [], items: [], edges: [] };
   let snapshot = empty,
     loadedFor,
+    treeSnapshot,
+    treeUntil,
     request,
     observer,
     tree,
@@ -199,16 +201,28 @@ const branches = (() => {
       (directed ? (edge.outgoing ? "→ " : "← ") : "") + verb + " · " + status
     );
   }
+  // Routes replace the DOM. Keep one projection and its in-flight requests
+  // only while the same authenticated Studio state owns them.
   function leave(reset = false) {
-    window.recallNetwork?.reset(reset);
     observer?.disconnect();
-    observer = loadedFor = request = tree = current = undefined;
+    observer = undefined;
+    window.recallNetwork?.detach();
+    if (reset || loadedFor !== store || state === "failed" || window.recallNetwork?.failed)
+      invalidate(reset);
+  }
+  function invalidate(reset = false) {
+    window.recallNetwork?.reset(reset);
+    loadedFor = request = tree = treeSnapshot = current = undefined;
     snapshot = empty;
     state = selectedKey = "";
     if (reset) parentKey = "";
     targets = [];
     entries = [];
     offset = 0;
+  }
+  function resume() {
+    if (state === "failed" || window.recallNetwork?.failed) invalidate();
+    return !!store && loadedFor === store;
   }
   function focus(key = "") {
     parentKey = key;
@@ -218,6 +232,7 @@ const branches = (() => {
   function prepare() {
     if (loadedFor !== store) {
       loadedFor = store;
+      treeSnapshot = undefined;
       state = "loading";
       snapshot = empty;
       const ticket = (request = {});
@@ -252,7 +267,11 @@ const branches = (() => {
           } else if (keyboard) $("#map .node")?.focus({ preventScroll: true });
         });
     }
-    tree = memoryTree(active(), snapshot, kinds, store.project);
+    if (treeSnapshot !== snapshot || treeUntil !== until) {
+      tree = memoryTree(active(), snapshot, kinds, store.project);
+      treeSnapshot = snapshot;
+      treeUntil = until;
+    }
     if(window.recallNetwork?.enabled) {
       observer?.disconnect();
       window.recallNetwork.prepare(tree,snapshot,state,relationLabel);
@@ -458,5 +477,5 @@ const branches = (() => {
     if (target === current) open(target.parent || tree.root);
     else open(target);
   }
-  return { leave, focus, prepare, selected, directory, mount, activate, relations };
+  return { leave, invalidate, resume, focus, prepare, selected, directory, mount, activate, relations };
 })();

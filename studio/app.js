@@ -2159,9 +2159,9 @@ function projectJourneys(groups, archives, visibleIds, registered) {
   const key = (name, branch) => JSON.stringify([name.normalize("NFKC").trim().toLowerCase(),branch || ""]);
   const reviews = new Map((store.draft_reviews || []).filter(d => ["approved","confirmed"].includes(d.state)).map(d => [d.id,d]));
   function add(name,branch,n,reason,ref) {
-    if (!name || !n || (visibleIds && !visibleIds.has(n.id)) || n.kind === "entity" || veto.has(key(name,branch)+n.id)) return;
+    if (!name || !n || (visibleIds && !visibleIds.has(n.id)) || (!ref && n.kind === "entity") || veto.has(key(name,branch)+n.id)) return;
     const k = key(name,branch);
-    if (!map.has(k)) map.set(k,{name,branch,key:k,items:new Map()});
+    if (!map.has(k)) map.set(k,{name,branch,key:k,automatic:false,items:new Map()});
     const items = map.get(k).items;
     if (items.has(n.id)) return;
     const r = reviews.get(n.id);
@@ -2170,25 +2170,39 @@ function projectJourneys(groups, archives, visibleIds, registered) {
     items.set(n.id,{n, reason, proof, role:ref?.role, changed:ref?.changed, at:Number.isFinite(at) ? at : 0});
   }
   if (registered) {
-    // Match every voted revision against the fresh private view, including
-    // branch, supporting evidence and explicit exclusions. Local clusters
-    // without an Astra decision stay in the optional discovery details.
+    // The daily register owns membership. Local clues can veto a source,
+    // but a matching topic, cluster or set of anchors is never required.
+    const rejected = new Set(), branches = new Map();
+    for (const g of groups) for (const l of g.links) {
+      if (l.state === "reject") rejected.add(l.id);
+      if (noteFor(l.id)?.revision !== l.revision) continue;
+      if (l.conflict) rejected.add(l.id);
+      if (l.branch === undefined) continue;
+      if (branches.has(l.id) && branches.get(l.id) !== l.branch) rejected.add(l.id);
+      branches.set(l.id,l.branch);
+    }
     for (const p of registered) {
-      const g = groups.find(g=>g.topic===p.name);
-      if (!g) continue;
+      if (typeof p?.name !== "string" || !p.name.trim() ||
+          typeof p.branch !== "string" || !Array.isArray(p.refs)) continue;
       const refs = new Map();
       for (const ref of p.refs) {
-        const l = g.links.find(l=>l.branch===p.branch && l.id===ref.id && l.revision===ref.revision);
-        if (!l || l.conflict || l.state==="reject") continue;
-        const {own,valid} = linkEvidence(g,l,visibleIds);
-        if (valid && own.kind!=="entity" && (!visibleIds || visibleIds.has(ref.id))) refs.set(ref.id,{own,ref});
+        if (!ref || rejected.has(ref.id) || (visibleIds && !visibleIds.has(ref.id)) ||
+            (ref.branch !== undefined && ref.branch !== p.branch) ||
+            (branches.has(ref.id) && branches.get(ref.id) !== p.branch)) continue;
+        const own = projectNote(ref.id,ref.revision,p.name,p.branch);
+        if (own && (own.branch === undefined || own.branch === p.branch))
+          refs.set(ref.id,{own,ref});
       }
       if (refs.size < 2) continue;
       for (const {own,ref} of refs.values()) add(p.name,p.branch,own,"Astra 自动归档",ref);
+      const project = map.get(key(p.name,p.branch));
+      project.automatic = true;
+      if (typeof p.previous_name === "string" && p.previous_name.trim() && p.previous_name !== p.name)
+        project.previousName = p.previous_name;
     }
   }
   for (const g of groups) for (const l of g.links) {
-    if (registered && l.state!=="accept") continue;
+    if (registered && (l.state!=="accept" || l.conflict)) continue;
     const {valid,own} = linkEvidence(g,l,visibleIds);
     if (!valid || !["auto","accept"].includes(l.state)) {
       veto.add(key(g.topic,l.branch)+l.id);
@@ -2211,19 +2225,25 @@ function projectJourneys(groups, archives, visibleIds, registered) {
       if (seen.has(fingerprint)) seen.get(fingerprint).copies.push(item.n);
       else seen.set(fingerprint,{...item,copies:[]});
     }
-    return {...p,automatic:[...seen.values()].some(r=>r.role),rows:[...seen.values()]};
+    return {...p,rows:[...seen.values()]};
   }).sort((a,b)=>Number(b.automatic)-Number(a.automatic) || Number(b.rows.length>1)-Number(a.rows.length>1) || b.rows[0].at-a.rows[0].at);
 }
 
 // Dashboard and graph share a read for one authorized state only. The project
 // editor always asks for a fresh version before changing any links.
+function discoveryView(data) {
+  if (!Array.isArray(data?.groups) && !(data?.groups == null && Array.isArray(data?.auto_projects))) throw Error();
+  if (data.auto_projects != null && !Array.isArray(data.auto_projects)) throw Error();
+  if (!data.enabled) return {...data,groups:[],auto_projects:undefined,auto_status:undefined};
+  return {...data,groups:data.groups || [],auto_projects:data.auto_projects ?? (data.auto_status ? [] : undefined)};
+}
 const discoveryReads = new WeakMap();
 function discoverySnapshot() {
   const snapshot = store, session = token;
   const cached = discoveryReads.get(snapshot);
   if (cached && Date.now() - cached.at < 60000) return cached.request;
   const request = api("studio/discovery", {op:"overview", version:""}, "POST",
-    () => store === snapshot && token === session).catch(e => {
+    () => store === snapshot && token === session).then(discoveryView).catch(e => {
       if (discoveryReads.get(snapshot)?.request === request) discoveryReads.delete(snapshot);
       throw e;
     });
@@ -2232,7 +2252,7 @@ function discoverySnapshot() {
 }
 const journeyName = p => p.name + (p.branch ? " / " + p.branch : "");
 const journeyDate = r => r.at ? new Date(r.at+28800000).toISOString().slice(0,10) : "日期待核对";
-const journeyLabel = r => r.n.record ? recordLabel(r.n.record) : r.role || (r.proof ? "需求" : kinds[r.n.kind] || "关联记忆");
+const journeyLabel = r => r.role || (r.n.record ? recordLabel(r.n.record) : r.proof ? "需求" : kinds[r.n.kind] || "关联记忆");
 const projectTotal = journeys => new Set(journeys.map(p=>p.name.trim().normalize("NFKC").toLowerCase())).size;
 function projectOptions(data) {
   const groups = data.enabled ? data.groups : [];
@@ -2351,9 +2371,19 @@ function bindRecordFieldsPreview(editor,p,rows,session) {
 
 function dailyProjectStatus(status) {
   if (!status) return "";
-  const state = {waiting:"等待首次整理", running:"正在整理", interrupted:"本轮中断", error:"本轮未完成", budget:"本轮预算不足"};
-  return "Astra 每日 " + String(status.hour).padStart(2,"0") + ":00（北京时间）起自动建档和更新" +
-    (state[status.state] ? " · "+state[status.state] : "") + (status.day ? " · 最近整理 "+status.day : "");
+  const states = {waiting:"等待整理", running:"正在分析", done:"已完成", interrupted:"本轮中断",
+    error:"本轮失败", budget:"本轮预算不足"};
+  const time = Number.isInteger(status.hour) ? "每日北京时间 "+String(status.hour).padStart(2,"0")+":00" : "";
+  const global = status.origin === "global";
+  const label = global ? "Astra 全库建档" : "Astra 自动建档";
+  const last = status.day ? "上次完成 "+status.day : "";
+  const state = states[status.state] || "状态未知";
+  const row = values => values.filter(Boolean).map(v=>`<span>${esc(v)}</span>`).join(" · ");
+  const count = n => Number.isSafeInteger(n) && n >= 0 ? n.toLocaleString("zh-CN") : "—";
+  const coverage = global ? row(["本轮扫描 "+count(status.scanned)+" 条","可分析 "+count(status.eligible)+" 条",
+    "已分析 "+count(status.analyzed)+" 条","未送出 "+count(status.excluded)+" 条"]) : "";
+  return `<div class="pj-status" role="status">${row([label+" · "+state,time,last])}
+    ${coverage ? `<div>${coverage}</div>` : ""}</div>`;
 }
 
 function discoveryPanel(root, onSelect, preferred) {
@@ -2368,7 +2398,8 @@ function discoveryPanel(root, onSelect, preferred) {
     const area = root.querySelector(".pj-evolution");
     if (!area) return;
     const projects = area.projects, auto = view.auto_status;
-    const status = auto ? `<p class="description">${esc(dailyProjectStatus(auto))}</p>` : "";
+    const status = dailyProjectStatus(auto);
+    const change = auto?.state === "done" ? "本轮更新" : "上次更新";
     if (!projects.length) {
       const suggested = projectOptions(view).proposals[0];
       area.innerHTML = '<h3>项目演化</h3>' + status + (auto ?
@@ -2394,7 +2425,7 @@ function discoveryPanel(root, onSelect, preferred) {
       <select aria-label="查看项目演化">${projects.map((p,i)=>`<option value="${i}" ${p===current ? "selected" : ""}>${option(p)}</option>`).join("")}</select></div>
       ${status}<div class="pj-frame"><nav aria-label="项目与分支">${projects.map((p,i)=>`<button data-journey="${i}" aria-pressed="${p===current}"><span>${esc(p.name)}${p.branch?" / "+esc(p.branch):""}</span><small>${p.rows.length}</small></button>`).join("")}</nav>
       <div class="pj-track"><div class="pj-summary"><div class="pj-heading"><h2>${esc(name)}${branch?" / "+esc(branch):""}</h2><span>${confirmed ? "最近确认 · "+esc(stages[confirmed.n.record.stage]) : current.automatic ? "Astra · "+esc(label(latest)) : "阶段未确认"}</span></div>
-      <small>${rows.length} 条记忆 · ${new Set(rows.map(date)).size} 个记录日 · ${date(first)}${date(first)!==date(latest)?" 至 "+date(latest):""}</small>
+      <small>${current.previousName ? "原名「"+esc(current.previousName)+"」 · " : ""}${rows.length} 条记忆 · ${new Set(rows.map(date)).size} 个记录日 · ${date(first)}${date(first)!==date(latest)?" 至 "+date(latest):""}</small>
       <div class="pj-route">${rows.length===1 ? "" : `<div><small>最早记录</small><b>${esc(first.n.title)}</b></div><span aria-hidden="true">→</span>`}
       <div><small>最近更新</small><b>${esc(latest.n.title)}</b></div></div></div>
       <div class="pj-heading"><h4>演化时间线</h4><button data-order>${oldestFirst ? "最早在前" : "最新在前"} ↕</button></div>
@@ -2403,7 +2434,7 @@ function discoveryPanel(root, onSelect, preferred) {
         const {n,proof}=r;
         const copy=proof ? n.body.replace(/^\d{4}-\d\d-\d\d，Codex 项目需求「.*?」。/,"") : n.body;
         return `<li>${!i||date(r)!==date(sorted[i-1]) ? `<time>${date(r)}</time>` : ""}
-          <div class="pj-heading"><b>${esc(n.title)}</b><span>${r.changed?"本轮更新 · ":""}${esc(label(r))}</span></div>
+          <div class="pj-heading"><b>${esc(n.title)}</b><span>${r.changed ? change+" · " : ""}${esc(label(r))}</span></div>
           <p class="bodycopy">${esc(copy.length>220 ? copy.slice(0,220)+"…" : copy)}</p>
           <small>${esc(r.reason)} · ${proof ? proof.count+" 条用户消息 · 来源" : "记录"}于 ${date(r)} · ${esc(n.client)}</small>
           <div class="pj-source">${history(n,"查看依据")}${r.copies.map(m=>history(m,"同文来源")).join("")}</div></li>`;
@@ -2511,7 +2542,7 @@ function discoveryPanel(root, onSelect, preferred) {
       ${auto ? `<details class="pj-sources" ${expanded?"open":""}><summary>发现线索与来源管理 · ${groups.length} 组</summary>` : ""}
       <div class="pd-head"><h3>自动发现</h3>
       ${enabled ? op("overview","刷新") + op("disable","关闭发现") : op("enable","开启发现")}</div>
-      <p class="description">${auto ? "这里保留本地发现的全部线索。Astra 自动筛选，未入选的线索无需处理。" : enabled ?
+      <p class="description">${auto?.origin === "global" ? "本地线索供核对和排除，未关联的记忆也可参与全库建档。" : auto ? "本地线索供核对和排除，无需逐条处理。" : enabled ?
         `${projectCount} 个项目${archives.length ? " · "+archives.length+" 份私人档案" : ""} · ${active.reduce((n,g)=>n+g.active,0)} 条生效关联 · ${waiting} 条待核对${pending ? " · 还有 " + pending + " 条待分析" : ""}` :
         "在本机分析当前空间的私人记忆，按项目名称和向量相似度关联。仅生效关联参与项目接续，可随时关闭。"}</p>
       ${journeys.length && proposals.length ? `<div class="pd-head"><h4>建档建议</h4>${proposals.slice(0,3).map((p,i)=>
@@ -2585,11 +2616,12 @@ function discoveryPanel(root, onSelect, preferred) {
       else if (action==="brief_off") payload.topic=id;
       else if (id) payload.ids=[id];
       const fresh = () => api("studio/discovery",payload,"POST",visible);
-      const data = await (!view && action==="overview" && !preferred?.discover ? discoverySnapshot() : fresh());
+      const data = await (!view && action==="overview" && !preferred?.discover ? discoverySnapshot() : fresh().then(discoveryView));
       const current = data?.auto_status ? {mode:"managed"} : await window.recallAutomation?.optional(visible);
-      if (!visible() || !Array.isArray(data?.groups)) return;
+      if (!visible()) return;
       discoveryReads.set(store,{at:Date.now(),request:Promise.resolve(data)});
       if (action !== "overview") branches.invalidate();
+      else if (view && view.version !== data.version) window.recallNetwork?.reset();
       view = data;
       policy = current;
       if (!view.enabled) selected = "";

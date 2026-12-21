@@ -241,7 +241,7 @@ const workspace = (() => {
     const live=()=>root.isConnected && snapshot===store;
     try {
       const data=await discoverySnapshot();
-      if (!live() || !Array.isArray(data?.groups)) throw Error();
+      if (!live()) return;
       const {journeys,suggestions,proposals}=projectOptions(data);
       const total=projectTotal(journeys);
       $("#wsProjectCount").textContent=total.toLocaleString("zh-CN");
@@ -249,6 +249,7 @@ const workspace = (() => {
       const listed=[...proposals,...journeys].filter(p=>p!==lead).slice(0,3);
       const hint=p=>p.automatic?"Astra 自动建档":p.pending?"候选项目":p.rows.some(r=>r.n.record)?"已建档":"自动关联";
       root.innerHTML=`<div class="split"><h2>项目演化</h2>${action("全部项目","route projects","ArrowRight","action")}</div>
+        ${dailyProjectStatus(data.auto_status)}
         ${lead ? `<div class="ws-lead">
           <small>${lead.automatic?"Astra 自动建档":lead.pending?"建议关联":suggestions.length?"建议建档":"最近更新"} · ${lead.rows.length} 条依据</small>
           <h3 class="truncate">${esc(journeyName(lead))}</h3>
@@ -258,7 +259,7 @@ const workspace = (() => {
           ${!lead.pending?'<button data-follow="0">查看时间线</button>':""}`}</div>
           ${listed.map((p,i)=>`<button class="ws-follow" data-${p.pending?"build":"follow"}="${i+1}">
             <span class="truncate">${esc(journeyName(p))}</span><small>${hint(p)} · ${p.rows.length} 条</small>${I("ChevronRight")}</button>`).join("")}`
-        : data.auto_status ? `<p class="description">${esc(dailyProjectStatus(data.auto_status))}</p><p>有足够依据后自动建档，无需确认。</p>`
+        : data.auto_status ? `<p class="description">找到有共同目标的独立依据后，Astra 会自动建档。</p>`
         : `<p class="description">${!data.enabled?"开启项目发现后，可以按私人记忆中的项目线索生成建议。":data.pending?"正在分析 "+Number(data.pending)+" 条记忆。":"暂无可合并的依据。先添加一条带项目名称的记录。"}</p>
            ${data.enabled ? action("新建项目记录","newMilestone","Plus","action") : action("配置项目发现","route projects","ArrowRight","action")}`}`;
       const visible=[lead,...listed];

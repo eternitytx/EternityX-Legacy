@@ -598,6 +598,7 @@ class Queue:
         self.stop.clear()
         with self.store.db(True) as db:
             ledger.recover(db)
+            astra_register.recover(db)
             db.execute("UPDATE draft_checks SET state='failed' WHERE state='running'")
             retrieval_optimizer.recover(db)
             learn_worker.recover(db)

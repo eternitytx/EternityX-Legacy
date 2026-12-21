@@ -25,7 +25,35 @@ async function check(browser, width, auto=false) {
       id:l.id,revision:l.revision,role:i===2?"决策":"需求",changed:i===2
     }))}]
   } : {};
+  let groups=[{topic:"Recall",active:3,links}];
   if (auto) links[1].state="pending";
+  const global = auto==="global" || auto==="partial";
+  if (global) {
+    const partial=auto==="partial";
+    const project=registered.auto_projects[0];
+    notes[1].kind="entity";
+    project.refs[1].role="背景";
+    Object.assign(registered.auto_status,{origin:"global",state:partial?"budget":"done",
+      scanned:120,eligible:86,analyzed:partial?30:86,excluded:34});
+    Object.assign(project,{name:"记忆中控台",previous_name:"整理与检索",branch:"beta"});
+    project.refs.forEach((r,i)=>r.branch=i===3?"mobile":"beta");
+    // An unrelated local topic cannot nominate or rename a project. A
+    // rejection, conflicting link or branch mismatch must still win.
+    if (partial) {
+      groups=[{topic:"旧线索",active:0,links:[{...links[6],branch:"beta"},links[3]]}];
+      project.refs[3].branch="beta";
+      for (const [id,title,scope] of [["9","已冲突","private"],["a","共享记忆","shared"]]) {
+        const n={...notes[0],id:id.repeat(32),title,scope};
+        notes.push(n);
+        project.refs.push({id:n.id,revision:2,role:"背景",branch:"beta"});
+        if (scope==="private") groups[0].links.push({id:n.id,revision:2,branch:"beta",conflict:true,state:"pending"});
+      }
+    } else {
+      groups=undefined;
+      project.refs.splice(6,1);
+    }
+    registered.auto_projects.push({name:"仅一条依据",branch:"beta",refs:[project.refs[0],project.refs[0],project.refs[4]]});
+  }
   await p.route("**/*",r=>{
     const req=r.request(),uri=new URL(req.url()).pathname;
     const json=data=>r.fulfill({json:data});
@@ -33,7 +61,8 @@ async function check(browser, width, auto=false) {
     if (/^\/(?:\w+\.(?:css|js))?$/.test(uri)) return r.fulfill({path:path.join(__dirname,"../studio",uri==="/"?"index.html":uri)});
     if (uri==="/studio/session") return json({session:"fixture"});
     if (uri==="/studio/state") return json({notes,user,project:"样本",draft_reviews:checks,clients:[],calls:[],library:{},prefs:{theme:"a",mode:"light"}});
-    if (uri==="/studio/discovery") return json({...registered,enabled:true,groups:[{topic:"Recall",active:3,links}],providers:[],version:"demo"});
+    if (uri==="/studio/discovery") return json({...registered,enabled:true,groups,providers:[],version:"demo"});
+    if (uri==="/studio/caretaker" && req.postDataJSON().op==="graph.snapshot") return json({nodes:[],items:[],edges:[]});
     if (uri==="/studio/dossier") return json({items:[]});
     if (uri==="/studio/memories") {
       const b=req.postDataJSON();
@@ -50,14 +79,37 @@ async function check(browser, width, auto=false) {
   assert.equal(await p.locator("#wsProjectCount").innerText(),"1");
   if (auto) {
     assert.match(await lead.innerText(),/Astra 自动建档 · 3 条依据/);
+    const coverage=auto==="partial"?/本轮预算不足.*上次完成 2026-12-18.*扫描 120 条.*可分析 86 条.*已分析 30 条.*未送出 34 条/s:
+      /Astra 全库建档 · 已完成.*扫描 120 条.*可分析 86 条.*已分析 86 条.*未送出 34 条/s;
+    if (global) {
+      assert.doesNotMatch(await p.locator("#wsProjects").innerText(),/不可见来源/);
+      assert.match(await p.locator("#wsProjects .pj-status").innerText(),coverage);
+      assert.match(await lead.innerText(),/记忆中控台 \/ beta/);
+      if (process.env.AGENT_OUT) await p.locator("#wsProjects").screenshot({path:process.env.AGENT_OUT+"/home-"+auto+".png"});
+    }
     await lead.getByText("查看项目演化").click();
     const timeline=p.locator(".pj-evolution");
     await timeline.getByText("项目演化",{exact:true}).waitFor();
     assert.equal(await timeline.locator("li").count(),3);
-    assert.match(await timeline.innerText(),/本轮更新 · 决策/);
+    assert.match(await timeline.innerText(),auto==="partial" ? /上次更新 · 决策/ : /本轮更新 · 决策/);
     assert.doesNotMatch(await timeline.innerText(),/生成演化|待核对|已排除|移动端筛选/);
     assert.equal(await p.locator("#addRecord").isVisible(),false);
-    if (process.env.AGENT_OUT) await p.screenshot({path:process.env.AGENT_OUT+"/auto.png"});
+    if (process.env.AGENT_OUT) await p.screenshot({path:process.env.AGENT_OUT+"/auto-"+auto+".png"});
+    if (global) {
+      assert.match(await timeline.innerText(),coverage);
+      assert.match(await timeline.innerText(),/原名「整理与检索」/);
+      assert.match(await timeline.innerText(),/背景/);
+      assert.doesNotMatch(await timeline.innerText(),/仅一条依据|已冲突|共享记忆|错误版本|不可见来源|尚未确认|本人确认/);
+      assert(await timeline.evaluate(e=>e.scrollWidth<=e.clientWidth+2));
+      assert.equal(await p.locator(".pj-sources").evaluate(e=>e.open),false);
+      if (width>850) {
+        await timeline.locator("[data-project-network]").click();
+        const graph=p.locator(".net-panel");
+        await graph.locator("h2").getByText("记忆中控台 / beta").waitFor();
+        assert.equal(await graph.locator("[data-pick]").count(),3);
+        assert.match(await graph.innerText(),/Astra · 决策/);
+      }
+    }
     assert.deepEqual(errors,[]);
     return p.close();
   }
@@ -99,7 +151,12 @@ async function check(browser, width, auto=false) {
 }
 (async()=>{
   const b=await chromium.launch({executablePath:process.env.CHROME_PATH||"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",args:["--disable-background-networking"]});
-  try { await check(b,1366,true); for (const width of [1366,390,320]) await check(b,width); }
+  try {
+    await check(b,1366,true);
+    await check(b,1366,"global");
+    await check(b,390,"partial");
+    for (const width of [1366,390,320]) await check(b,width);
+  }
   finally { await b.close(); }
-  console.log("Project history, branches, scope, chronology and automatic review undo passed");
+  console.log("Project history, global register, graph, coverage, scope, branches and review undo passed");
 })();

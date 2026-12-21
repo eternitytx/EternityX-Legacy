@@ -1194,6 +1194,9 @@ body.b.light #shell { --accent: #195fc1; --tint: #e4efff; }
 #wsProjects h2 { font-size:17px; font-weight:620; }
 #wsProjects .action { font-size:13px; min-height:34px; }
 #wsProjects .action .ic { order:1; width:15px; }
+.pj-status { margin:8px 0 14px; color:var(--sub); font-size:13px; line-height:1.65; overflow-wrap:anywhere; }
+.pj-status span { display:inline-block; }
+.pj-status div { color:var(--text); font-variant-numeric:tabular-nums; }
 .ws-lead { background:var(--tint); border-radius:10px; padding:16px 18px; margin-bottom:6px; }
 .ws-lead small { color:var(--accent); font-weight:550; }
 .ws-lead h3 { margin:6px 0; font-size:21px; }

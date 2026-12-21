@@ -54,7 +54,9 @@ Issue a separate credential for each client in Studio. Use the same identity and
 
 **After a turn**, [optional learning](docs/automatic-learning.md) selects durable preferences, corrections and project decisions. Your policy determines what becomes active and what stays in draft. Drafts stay out of routine recall. Inspect the evidence and undo writes in Studio.
 
-**As projects grow**, you can [configure and authorize models](docs/agent-config.md) for background work. Astra plans and Flash executes tasks such as discovering projects, organizing lessons and tracking changes to facts. A separate [daily optimization](docs/retrieval-optimization.md) option can validate and apply changes to local ranking and Flash follow-up searches. You can roll changes back.
+**As projects grow**, you can [configure and authorize models](docs/agent-config.md) for background work. Astra leads project discovery. Flash assists with classification and retrieval. A separate [daily optimization](docs/retrieval-optimization.md) option can validate and apply changes to local ranking and Flash follow-up searches. You can roll changes back.
+
+With project discovery, daily full access and delegated Astra review enabled, Astra reads every authorized private memory in batches. It then compares sources across batches, names projects and updates their timelines, including work without local matches. Open Projects to see the evidence and coverage.
 
 ## Your data
 

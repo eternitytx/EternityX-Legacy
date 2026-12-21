@@ -86,7 +86,7 @@ function networkData(tree, snapshot, discovery, member, label, ready) {
       const name = p.name + (p.branch ? " / " + p.branch : "");
       const hub = add("p:" + p.key, name, "project", "project");
       for (const item of p.rows) {
-        link(hub, nodes.get(item.n.id), "project", item.reason);
+        link(hub, nodes.get(item.n.id), "project", item.role ? "Astra · " + item.role : item.reason);
       }
     }
   }
@@ -417,7 +417,6 @@ window.recallNetwork = (() => {
       discoverySnapshot()
         .then((d) => {
           if (!current()) return;
-          if (!d || !Array.isArray(d.groups)) throw Error();
           projects = d.enabled
             ? {
                 groups: d.groups,

@@ -87,7 +87,8 @@ def payload(provider, model, message):
             **common,
             store=False,
             tools=[],
-            max_output_tokens=512 if message.get("interactive_lookup") else OUTPUT_LIMIT[provider],
+            max_output_tokens=(512 if message.get("interactive_lookup") else
+                               {"read": 4608, "merge": 16384}.get(message.get("project_phase"), OUTPUT_LIMIT[provider])),
             reasoning={"effort": "low"},
             input=[dict(role="developer", content=system), dict(role="user", content=text)],
             text={
@@ -187,6 +188,8 @@ def decode(provider, data, credential, *, expected_model=None):
 def complete(provider, model, message):
     if message.get("interactive_lookup"):
         return _send(provider, model, lambda: payload(provider, model.model, message), timeout=7)
+    if provider == "astra" and message.get("project_phase") == "merge":
+        return _send(provider, model, lambda: payload(provider, model.model, message), timeout=210)
     return _send(provider, model, lambda: payload(provider, model.model, message))
 
 

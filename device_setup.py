@@ -23,11 +23,11 @@ def require(ok):
         raise ValueError("设备安装配置无效或与现有身份冲突。")
 
 
-def read_key():
+def read_key(prompt="Recall 设备密钥："):
     if sys.stdin.isatty():
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
-            return getpass.getpass("Recall 设备密钥：").strip()
+            return getpass.getpass(prompt).strip()
     return sys.stdin.readline(256).strip()
 
 
@@ -80,9 +80,23 @@ def install(args, key):
         from mac import remote_mcp
         require(sys.version_info >= (3, 11) and args.channel in ("codex", "hermes"))
         require(args.channel != "codex" or args.cwd)
+    pairing = getattr(args, "pair", False)
+    if pairing:
+        require(remote and key.startswith("rka_once_"))
+        if args.channel == "codex":
+            import tomllib
+            directory = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+            require(directory.is_absolute() and not directory.is_symlink())
+            current = tomllib.loads(setup.read(directory / "config.toml") or "")
+            require("recall" not in current.get("mcp_servers", {}))
+            hooks = setup.read(directory / "hooks.json") or ""
+            require("codex_hook.py" not in hooks)
     config = dict(url=url, key=key, channel=args.channel, program=args.program, agent=args.agent)
-    with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
-        registration = connect(config)
+    if pairing:
+        registration = connect(config, pairing=True)
+    else:
+        with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
+            registration = connect(config)
     require(re.fullmatch("[0-9a-f]{32}", registration["client"]))
     # Rotation keeps the server client ID, so paths, hook trust and the MCP entry survive.
     slot = hashlib.sha256(setup.dump([url, args.channel, registration["client"]]).encode()).hexdigest()[:24]
@@ -101,7 +115,10 @@ def install(args, key):
             previous = json.loads(old)
             require(previous["url"] == url and previous["channel"] == args.channel
                     and previous["program"].casefold() == args.program.casefold())
-        tx.put(device, setup.dump(config), secret=True)
+        if pairing:
+            require(old is None)
+        else:
+            tx.put(device, setup.dump(config), secret=True)
         token = registration["token"]
         proof = registration["learning_proof"]
         require(KEY.fullmatch(token) and token != key and registration["channel"] == args.channel
@@ -168,12 +185,14 @@ def main():
     parser.add_argument("--channel", required=True, choices=("codex", "hermes", "mcp"))
     parser.add_argument("--program", required=True)
     parser.add_argument("--remote", action="store_true", help="配置远程 MCP 与本地自动记忆组件")
+    parser.add_argument("--pair", action="store_true", help="从标准输入读取 10 分钟一次性授权码")
     parser.add_argument("--agent", default="")
     parser.add_argument("--cwd", action="append", help="Codex 工作目录，可重复指定")
     args = parser.parse_args()
     os.umask(0o077)
     try:
-        launch = install(args, read_key())
+        value = read_key("一次性授权码：") if args.pair else read_key()
+        launch = install(args, value)
     except (Exception, KeyboardInterrupt, SystemExit):
         print("Recall 安装未完成，请核对连接、身份、目录权限和已有配置。", file=sys.stderr)
         return 1

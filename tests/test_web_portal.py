@@ -154,6 +154,10 @@ class WebTests(unittest.TestCase):
     def test_personal_device_kit(self):
         self.assertEqual(self.post("devices", dict(op="list")).status_code, 401)
         self.login()
+        pending = self.post("devices", dict(op="pair_start")).json()
+        self.assertIn(self.origin + "/connect.md", pending["prompt"])
+        self.assertEqual(self.post("devices", dict(op="pair_cancel", pair=pending["pair"])).json()["status"],
+                         "cancelled")
         issued = self.post("devices", dict(op="create")).json()
         self.assertEqual(json.loads(issued["config"])["url"], self.origin)
         auth = {"Authorization": "Bearer " + issued["token"]}

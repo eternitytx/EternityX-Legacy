@@ -2064,3 +2064,7 @@ body.login-page .signin-panel {
   #reviewInbox .ri-top #riCount {width:100%}
   #reviewInbox :is(.action,.primary) {padding:8px 10px;min-height:40px}
 }
+
+#devicePair [hidden], #deviceManager [data-pair-device][hidden] { display: none !important; }
+#devicePair { display: grid; gap: 12px; overflow-wrap: anywhere; }
+#devicePair [data-peer] { unicode-bidi: plaintext; }

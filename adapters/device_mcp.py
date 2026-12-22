@@ -13,6 +13,7 @@ import secrets
 import stat
 import subprocess
 import sys
+import time
 from urllib.parse import urlsplit
 
 
@@ -170,7 +171,26 @@ def _post(url, path, key, payload, version=None):
         conn.close()
 
 
-def connect(config: dict, client_info=None) -> dict:
+def _pair(url, key, payload):
+    if not key.startswith("rka_once_"):
+        raise ValueError
+    pending = _post(url, "/v1/device/pair", key, payload)
+    ticket, pin = pending["ticket"], pending["pin"]
+    if not (_KEY.fullmatch(ticket) and ticket.startswith("rka_wait_") and re.fullmatch("[0-9]{6}", pin)):
+        raise ValueError
+    print(f"请在原 Recall Studio 核对账号、空间和设备，输入确认码 {pin}。", file=sys.stderr, flush=True)
+    deadline = time.monotonic() + 600
+    while time.monotonic() < deadline:
+        time.sleep(2)
+        result = _post(url, "/v1/device/pair", ticket, {})
+        if result.get("status") == "connected":
+            return result
+        if result.get("status") != "waiting":
+            break
+    raise ValueError
+
+
+def connect(config: dict, client_info=None, *, pairing=False) -> dict:
     """Exchange the private device key. The installer must keep the result private."""
     try:
         url = _endpoint(config)
@@ -184,7 +204,7 @@ def connect(config: dict, client_info=None) -> dict:
                        profile=_label(config.get("program")),
                        agent=_label(config.get("agent")) or _label(info.get("agent")),
                        version=_label(info.get("version")), **_machine())
-        grant = _post(url, "/v1/device/connect", key, payload)
+        grant = _pair(url, key, payload) if pairing else _post(url, "/v1/device/connect", key, payload)
         if (not _KEY.fullmatch(grant["token"]) or grant["token"] == key
                 or not _ID.fullmatch(grant["client"]) or grant["channel"] != channel
                 or not re.fullmatch(r"(?:[a-f0-9]{64})?", grant["learning_proof"])

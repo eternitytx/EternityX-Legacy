@@ -3389,11 +3389,111 @@ window.addEventListener("pagehide", () => {
     modal.replaceChildren();
   }
 });
+function pairingDialog(result, live, refresh) {
+  const {pair, user, project, prompt, expires_in: ttl} = result;
+  if (user !== store.user || project !== store.project || !/^[a-f0-9]{32}$/.test(pair) ||
+      typeof prompt !== "string" || ttl !== 600) throw Error();
+  popup("一次性接入", `<section id="devicePair">
+    <p>账号 <strong>${esc(user)}</strong> · 空间 <strong>${esc(project)}</strong></p>
+    <p>将提示词发给新设备上的 Codex 或 Hermes。10 分钟内有效，仅可使用一次。请保留本窗口。</p>
+    <button type="button" class="primary" data-pair-copy>复制一次性提示词</button>
+    <small role="status"></small>
+    <p data-peer>等待新设备发起配对…</p>
+    <form hidden>
+      <p>请核对设备和账号。确认后，该客户端可读取当前身份的私人记忆、提交草稿，自动记忆沿用已授权范围。</p>
+      <label>新设备显示的 6 位确认码
+        <input name="pin" required inputmode="numeric" autocomplete="off" maxlength="6" pattern="[0-9]{6}">
+      </label>
+      <button type="submit" class="primary">确认绑定</button>
+    </form>
+    <button type="button" data-pair-cancel>取消配对</button>
+  </section>`);
+  const box = $("#devicePair"), form = box.querySelector("form"), copy = box.querySelector("[data-pair-copy]");
+  const status = box.querySelector("small"), peer = box.querySelector("[data-peer]");
+  const current = () => live() && modal.open && box.isConnected;
+  let timer, approved = false, busy = false;
+  const deadline = Date.now() + ttl * 1000;
+  const send = (op, extra = {}) => api("studio/devices", {op, pair, ...extra}, "POST", current);
+  copy.onclick = () => copyApi(prompt, status, "已复制。仅发送给这台设备上可信的助手。");
+  box.querySelector("[data-pair-cancel]").onclick = () => modal.close();
+  modal.addEventListener("close", () => {
+    clearTimeout(timer);
+    if (!approved && live()) send("pair_cancel").catch(() => {});
+    box.remove();
+    if (approved && live()) refresh();
+  }, {once:true});
+  function expired() {
+    form.hidden = copy.hidden = true;
+    status.textContent = "";
+    peer.textContent = "配对已失效，请关闭窗口后重新生成提示词。";
+  }
+  async function poll() {
+    if (!current() || approved) return;
+    if (Date.now() >= deadline) return expired();
+    if (!busy) {
+      try {
+        const data = await send("pair_status");
+        if (!current() || approved || busy) return;
+        if (data.status === "claimed" && form.hidden) {
+          const {computer, program, channel, system} = data.device;
+          peer.textContent = [computer || "未命名设备", system, program, channel].filter(Boolean).join(" · ");
+          form.hidden = false;
+          copy.hidden = true;
+          status.textContent = "";
+        }
+      } catch (e) {
+        if (!current() || approved) return;
+        if (e.status === 403) return expired();
+        status.textContent = "正在重新核对配对状态…";
+      }
+    }
+    timer = setTimeout(poll, 2500);
+  }
+  form.onsubmit = async e => {
+    e.preventDefault();
+    if (busy || !current() || approved || form.hidden) return;
+    busy = true;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    try {
+      const result = await send("pair_approve", {pin:form.elements.pin.value});
+      if (!current() || result.status !== "approved") return;
+      approved = true;
+      clearTimeout(timer);
+      form.reset();
+      form.hidden = true;
+      peer.textContent = "已授权，请在新设备查看安装结果。若安装失败，请在设备列表撤销该连接。";
+      status.textContent = "";
+      box.querySelector("[data-pair-cancel]").textContent = "关闭";
+    } catch (error) {
+      if (error.status === 403) expired();
+      else status.textContent = error.status === 400 ? "确认码不匹配，请重新核对。" : "未收到确认结果，请核对设备列表。";
+    } finally {
+      busy = false;
+      button.disabled = false;
+    }
+  };
+  poll();
+}
+
 function deviceManager() {
   const root = $("#deviceManager"), live = clientView(root), {user,project} = store;
   const form = root.querySelector("form"), status = root.querySelector("[role=status]");
   const list = root.querySelector(".device-list"), legacy = $("#legacyClients");
   const add = root.querySelector("[data-add-device]");
+  const connect = root.querySelector("[data-pair-device]");
+  connect.onclick = async () => {
+    if (busy || !live() || connect.hidden) return;
+    connect.disabled = true;
+    try {
+      const result = await api("studio/devices", {op:"pair_start", label:form.elements.label.value.trim()}, "POST", live);
+      if (live()) pairingDialog(result, live, refreshDevices);
+    } catch {
+      if (live()) status.textContent = "未能生成一次性提示词，请核对登录状态。";
+    } finally {
+      connect.disabled = false;
+    }
+  };
   let adding;
   function toggle(visible) {
     form.hidden = !visible;
@@ -3449,7 +3549,7 @@ function deviceManager() {
       if (!live()) return;
       devices = valid(inventory.value?.devices) ? inventory.value.devices : null;
       const overview = sources.value || null;
-      add.hidden = !devices;
+      connect.hidden = add.hidden = !devices;
       const unsupported = [404,405].includes(inventory.reason?.status);
       if (unsupported) legacy.open = true;
       const groups = window.recallDevices.render(list,devices,overview);
@@ -3488,6 +3588,7 @@ function clients() {
   workspace.mount("clients", "设备与密钥",
     `<section id="deviceManager">
       <div class="device-head"><h3>设备连接</h3><div class="device-tools">
+        <button class="primary" data-pair-device hidden>一次性接入</button>
         <button class="action" data-refresh-devices>刷新设备</button>
         <button class="action" data-add-device hidden aria-controls="addDevice" aria-expanded="false">添加设备</button>
       </div></div>

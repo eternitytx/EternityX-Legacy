@@ -5,8 +5,8 @@ async function exercise(browser,theme){
   const page=await browser.newPage({viewport:{width:1360,height:900}});
   page.setDefaultTimeout(3000);
   await page.addInitScript(()=>Object.defineProperty(navigator,"clipboard",{value:{writeText:s=>window.copied=s}}));
-  const state={project:"样例",user:"演示人",notes:[],clients:[],calls:[],library:{},prefs:{theme,mode:theme==="a"?"light":"dark"}};
-  let devices=[],old=false,approve=false;
+  const state={version:"fixture",project:"样例",user:"演示人",notes:[],clients:[],calls:[],library:{},prefs:{theme,mode:theme==="a"?"light":"dark"}};
+  let claimed=false,devices=[],old=false,approve=false;
   const id="f".repeat(32), key="rka_"+"B".repeat(44), errors=[];
   const child="a".repeat(32), other="c".repeat(32), collision="d".repeat(26)+"aaaaaa";
   const source={computer:"试验机",program:"Codex",channel:"codex",agent:"校对员",
@@ -29,6 +29,7 @@ async function exercise(browser,theme){
     const json=data=>r.fulfill({json:data});
     if(k==="/login") return json({token:"fixture"});
     if(k==="/studio/session") return json({session:"fixture"});
+    if(k==="/studio/version") return json({version:state.version});
     if(k==="/studio/state") return json(state);
     if(k==="/studio/clients") {
       legacyWrites++;
@@ -54,6 +55,12 @@ async function exercise(browser,theme){
     if(old) return r.fulfill({status:old,json:{}});
     const body=q.postDataJSON(),op=body.op;
     if(op==="list") return json({devices});
+    if(op==="pair_start") return json({user:state.user,project:state.project,prompt:"pair me",pair:"7".repeat(32),expires_in:600});
+    if(op==="pair_status") return json({status:claimed?"claimed":"waiting",device:source});
+    if(op==="pair_approve") {
+      assert.equal(body.pin,"123456");
+      return json({status:"approved"});
+    }
     writes++;
     if(loseWrite) return r.abort();
     if(op==="create") assert.deepEqual(body,{op,label:""});
@@ -82,6 +89,14 @@ async function exercise(browser,theme){
       require("fs").writeFileSync(file+".txt",await l("#deviceManager,#legacyClients,#deviceGrant").allInnerTexts().then(a=>a.join("\n")));
     }
   };
+  await ready();
+  await l("[data-pair-device]").click();
+  await l("[data-pair-copy]").click();
+  assert.equal(await page.evaluate(()=>window.copied),"pair me");
+  claimed=true;
+  await l("#devicePair input").fill("123456",{timeout:5000});
+  await l("#devicePair button[type=submit]").click();
+  await l("#devicePair [data-pair-cancel]").filter({hasText:"关闭"}).click();
   await ready();
   assert.equal(await l("#change-member-password,#deviceManager [data-cmd=logout]").count(),0);
   assert.equal(await l(".device-card").count(),0);

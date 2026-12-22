@@ -34,7 +34,7 @@ ALLOWED = {
         r"/(?:health|openapi\.json|v1/(?:device-kit\.zip|capabilities|manifest|dossier|learning/status|"
         r"(?:memories|library)/[0-9a-f]{32}|drafts/[0-9a-f]{32}(?:/status)?)|mcp/?)"
     ),
-    "POST": re.compile(r"/(?:v1/(?:device/connect|context(?:/start)?|learning(?:/activate|/device)?|ask|consult|handoff|search|classify|memories|(?:library|images|drafts)/search)|mcp/?)"),
+    "POST": re.compile(r"/(?:v1/(?:device/(?:connect|pair)|context(?:/start)?|learning(?:/activate|/device)?|ask|consult|handoff|search|classify|memories|(?:library|images|drafts)/search)|mcp/?)"),
     "DELETE": re.compile(r"/mcp/?"),
 }
 TOKEN = re.compile(r"rka_[a-zA-Z0-9_-]{44}")
@@ -269,7 +269,11 @@ class NetworkAPI:
             return await error(415, "请设置 Content-Type 为 application/json")
         try:
             bootstrap = path in ("/v1/device-kit.zip", "/v1/device/connect")
-            actor = await run_in_threadpool(self.store.auth, key, network=True, device=bootstrap)
+            if path == "/v1/device/pair" or (path == "/v1/device-kit.zip" and key.startswith("rka_once_")):
+                pair_id = self.app.state.device_pairing.check(key, download=bootstrap)
+                actor = {"id": "pair-" + pair_id, "private": False}
+            else:
+                actor = await run_in_threadpool(self.store.auth, key, network=True, device=bootstrap)
         except PermissionError:
             return await error(401, "API Key 无效、已撤销或未获网络授权")
         if not self.budget.take(("client", actor["id"]), 240):

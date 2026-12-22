@@ -39,7 +39,7 @@ To try it, save a private note in Studio with the review scheduled for Thursday.
 
 ## Connect your tools
 
-Download the device kit from Studio and paste the key-free prompt into Codex or Hermes. You can also ask your assistant to read `/connect.md` on your own Recall server. Enter the device key only in a local terminal. Full setup requires Python 3.11 or later.
+In Studio, open Devices and Keys and choose one-time pairing. Send the prompt to Codex or Hermes on the new device. Within 10 minutes, return to the same Studio window, verify the account, space and device, and enter the six-digit code shown on the new device. Pair each client separately. Keep long-term keys out of chat. For manual setup, follow `/connect.md` on your Recall server and enter the device key in a local terminal. Full setup requires Python 3.11 or later.
 
 Codex uses Streamable HTTP at `/mcp` alongside locally reviewed hooks. A new Hermes profile keeps its native memory provider and adds MCP for capability checks and draft proposals. Check existing connections before installing to avoid duplicate profiles.
 

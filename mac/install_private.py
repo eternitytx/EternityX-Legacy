@@ -30,7 +30,7 @@ OLDER = "<!-- recall-private-v2 -->"
 def ask(message, buttons, default):
     # No unattended switch to consent to another person's automatic learning.
     program = ('on run a\nset choices to items 3 thru -1 of a\n'
-               'set r to display dialog (item 1 of a) with title "Recall 0.9 Beta 私人记忆" '
+               'set r to display dialog (item 1 of a) with title "Recall 0.99 Beta 私人记忆" '
                'buttons choices default button (item 2 of a) cancel button "取消"\n'
                'return button returned of r\nend run')
     outcome = subprocess.run(["/usr/bin/osascript", "-e", program, "--", message, default, *buttons],

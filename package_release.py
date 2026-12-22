@@ -10,8 +10,8 @@ import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
-VERSION = "0.9.0-beta.1"
-DISPLAY = "Recall 0.9 Beta"
+VERSION = "0.99.0-beta.1"
+DISPLAY = "Recall 0.99 Beta"
 SHORTCUTS = {
     "打开 Recall.command": "open",
     "接入客户端.command": "setup",
@@ -33,7 +33,7 @@ SHORTCUTS = {
 # Reject unknown files even if accidentally staged with git add -f.
 # Only the reviewed README artwork may enter an archive. Do not allow arbitrary screenshots.
 README_ART = {
-    "docs/recall.svg": "e0fa6686f4814901285c635a627b3c7556b2e749797a2169c7157b5cb02debb0",
+    "docs/recall.svg": "5b4db34be2fef47bb70de6ef1627fe1019394e814d33415bf624ab28c5c3bd3c",
     "docs/recall-studio.png": "7e207348e150853f8e1d4eb9504d89b0b2732f7b6aaa10b339684a19012aaf16",
 }
 SPECIAL = {

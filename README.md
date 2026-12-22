@@ -1,4 +1,4 @@
-![Recall 0.9 Beta](docs/recall.svg)
+![Recall 0.99 Beta](docs/recall.svg)
 
 <p align="center"><strong>让 Codex、Hermes 和你的 AI 工具共用一份长期记忆。</strong></p>
 <p align="center">

@@ -252,7 +252,7 @@ def verify_host(home, root, command, expected, *, trusted, verify_mcp=None, exe=
     try:
         prior = signal.signal(signal.SIGALRM, _timeout)
         signal.alarm(55)
-        ask("initialize", clientInfo=dict(name="recall_setup", version="0.9.0-beta.1"),
+        ask("initialize", clientInfo=dict(name="recall_setup", version="0.99.0-beta.1"),
             capabilities=dict(experimentalApi=True))
         send(method="initialized")
         thread = ask("thread/start", cwd=str(root), ephemeral=True, approvalPolicy="never",

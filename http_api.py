@@ -26,7 +26,7 @@ import uvicorn
 
 import web_portal
 
-VERSION = "0.9.0-beta.1"
+VERSION = "0.99.0-beta.1"
 MAX_BYTES = 65536
 PRIVATE = tuple(IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 ALLOWED = {

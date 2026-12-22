@@ -1,5 +1,5 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="194" viewBox="0 0 1200 194" role="img" aria-labelledby="title desc">
-  <title id="title">Recall 0.9 Beta</title>
+  <title id="title">Recall 0.99 Beta</title>
   <desc id="desc">The Recall Studio orbital mark surrounded by connected memory nodes.</desc>
   <defs>
     <radialGradient id="sky" cx="49%" cy="52%" r="66%">
@@ -37,8 +37,8 @@
     </g>
     <g font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, sans-serif">
       <text x="514" y="120" font-size="68" letter-spacing="-3" font-weight="700" fill="#fcfbff">Recall</text>
-      <rect x="727" y="80" width="88" height="34" rx="17" fill="#b49bff" fill-opacity=".12" stroke="#ad9dec" stroke-opacity=".6"/>
-      <text x="771" y="103" text-anchor="middle" font-size="16" font-weight="600" fill="#d5caff">0.9 Beta</text>
+      <rect x="719" y="80" width="104" height="34" rx="17" fill="#b49bff" fill-opacity=".12" stroke="#ad9dec" stroke-opacity=".6"/>
+      <text x="771" y="103" text-anchor="middle" font-size="16" font-weight="600" fill="#d5caff">0.99 Beta</text>
     </g>
   </g>
 </svg>

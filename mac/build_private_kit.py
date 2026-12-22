@@ -68,7 +68,7 @@ def bundle(src, out, origin=None):
         script = out / (name + ".command")
         atomic(script, launcher(action), 0o700)
         subprocess.run(["/bin/zsh", "-n", str(script)], check=True)
-    atomic(out / "使用说明.md", f"""# Recall 0.9 Beta Mac 接入工具
+    atomic(out / "使用说明.md", f"""# Recall 0.99 Beta Mac 接入工具
 
 此包仅供{meta['display']}本人使用，连接 {origin} 上的「{meta['project']}」。安装或升级前请先打开桌面版 Codex。使用本人 macOS 账户，需可用的 Python 3.9 或更新版本。如果系统提示安装开发工具，请先完成安装。
 
@@ -137,7 +137,7 @@ def build(src, dest, password_file):
         with tempfile.TemporaryDirectory(prefix=".building-", dir=dest.parent) as temporary:
             img = Path(temporary) / "kit.dmg"
             subprocess.run([hdi, "create", "-quiet", "-format", "UDZO", "-encryption", "AES-256",
-                            "-volname", "Recall 0.9 Beta", "-srcfolder", str(srcdir), "-stdinpass", str(img)],
+                            "-volname", "Recall 0.99 Beta", "-srcfolder", str(srcdir), "-stdinpass", str(img)],
                            check=True, input=secret)
             need(image_info(img), "镜像未加密。")
             subprocess.run([hdi, "verify", "-quiet", "-stdinpass", str(img)], check=True, input=secret)

@@ -1,4 +1,4 @@
-![Recall 0.9 Beta](docs/recall.svg)
+![Recall 0.99 Beta](docs/recall.svg)
 
 <p align="center"><strong>Shared long-term memory for Codex, Hermes and your own AI tools.</strong></p>
 <p align="center">

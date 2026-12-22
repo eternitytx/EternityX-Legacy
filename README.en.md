@@ -62,11 +62,12 @@ With project discovery, daily full access and delegated Astra review enabled, As
 
 The [MCP walkthrough](docs/r10-b-harness.md) uses a disposable local fixture to check search, readback, private proposals, revocation on a live connection and read-only access after reconnecting.
 
-Three local interfaces are available to integrators.
+Four local interfaces are available to integrators.
 
 - [Incremental intake](adapters/r11_chatgpt.py) starts at the consent checkpoint and accepts one confirmed excerpt at a time. Supply a trusted identity and continuous sequence. No ChatGPT connection or history access is enabled by default.
 - [Encrypted incremental backups](r11_backup.py) support individual runs, retry checks and recovery point inventories. Capacity is checked before writing. Specify the mount point for a mounted target. Scheduling and pruning are separate operations.
 - [Export inspection](portable_impact.py) verifies selected JSON exports against their original digests and counts copies and references without deleting records.
+- [Body clearing](body_clear.py) is a local integration helper for use after explicit owner confirmation. It clears the current and historical bodies of a private note, removes search indexes and archives the title. Existing backups and exports are unchanged.
 
 ## Your data
 

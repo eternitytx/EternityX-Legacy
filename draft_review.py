@@ -272,89 +272,30 @@ def _boundary_reason(title, summary):
     return "摘要命中高风险内容规则，未发送给模型。"
 
 
-def assess(db, who, queue, row, turns=None):
-    import agent_tools
-    import automatic
-    import daily_full
-    import managed_evidence
-    import sharing
-    import sota_review
+def _limited_review(db, who, proof, n, turns):
+    """An undelegated low-risk licence cannot settle conflicts or grant authority."""
     from ranking import normalize
 
-    proof = json.loads(row["proof"])
-    if row["token"] != token(db, who) or not daily_full.access(db, who, queue):
-        return "stale", None, None, "授权、设备或来源版本已变化，请重新核对。"
-    attribution = delegated(db, who, queue)
-    if proof.get("archive") and not attribution:
-        return "stale", None, None, "终审授权已变更，保留原归档。"
-    n = current(db, who, proof)
-    if not n:
-        return "stale", None, None, "授权、设备或来源版本已变化，请重新核对。"
-    title, body = n["title"], n["body"]
-    restriction = sharing.pending_reason(title, body, "fact")
-    protected = re.search(
-        r"身份|权限|凭据|授权|转账|人事|薪资|法律|预算|合同|定价|永久|删除|对外发布|上线批准|共享给|迁移生产|承诺赔偿",
-        title + body,
-    )
-    if protected or restriction:
-        why = f"涉及「{protected[0]}」，请核对是设计需求还是实际授权或决定。" if protected else restriction
-        return "protected", n, None, why
-    prefix = proof["date"] + "，Codex 项目需求「" + title + "」。"
-    if not body.startswith(prefix) or len(body) > 360:
-        return "insufficient", n, None, "摘要格式、日期或长度不符合已核验的项目需求格式。"
-    import agent_policy
-
-    try:
-        agent_policy.ensure_allowed(db, who, [n])
-    except PermissionError:
-        return "boundary", n, None, "这条记忆已设为仅本地，不能发送给审核模型。"
-    summary = body[len(prefix) :]
-    if proof.get("evidence") == "restricted":
-        return "boundary", n, None, "原始消息含隐私、外部材料或外发限制，未发送上下文。"
-    if proof.get("evidence") == "oversize":
-        return "insufficient", n, None, "原始上下文超出审核范围，请核对完整需求，未截取片段送审。"
-    if proof.get("supported") is not True or not draft_context.validate(proof, turns, delegated=attribution):
-        return "insufficient", n, None, "缺少完整且可校验的用户上下文，不能仅凭摘要匹配词通过。"
+    title, summary = n["title"], n["body"]
+    # Explicit requests for a permission change require the wider delegation.
+    # Discussion of the design or presentation of permissions is not a grant.
+    if any(re.fullmatch(r"(?:请|我要|希望)?(?:申请|授予|开通|撤销|调整)(?:管理员|读写|访问)?权限[。.!！]?", s)
+           for s in (title, summary)):
+        return "protected", n, None, "实际权限变更须由本人核对。"
     if all(re.fullmatch(r"(?:可以|好[的吧]?|行|嗯+|同意|是的?|确认|就这样|ok|yes)[。.!！ ]*", t["text"], re.I)
            for t in turns):
         return "insufficient", n, None, "来源只有简短确认，缺少具体确认对象。请核对原始上下文。"
-    if db.execute("""SELECT 1 FROM memory_events e WHERE e.note=? AND e.revision=1 AND
-          (EXISTS(SELECT 1 FROM memory_revoked WHERE client=e.client) OR
-           EXISTS(SELECT 1 FROM memory_learning_fence WHERE client=e.client AND max_seq>=e.seq))""",
-          (n["id"],)).fetchone():
-        return "stale", n, None, "来源设备的学习授权已经撤销或重置。"
-    from memory import secret
-    sessions = {}
-    context = []
-    for turn in turns:
-        text = turn["text"]
-        if (secret(text) or not managed_evidence.cloud_safe({"title":title, "body":text}, delegated=attribution)
-                or not automatic.may_inject({"title":title, "body":text, "client":n["client"]}, None)):
-            return "boundary", n, None, "用户上下文未通过外发检查。请在本地核对原始消息。"
-        restriction = sharing.pending_reason("", text, "fact")
-        if restriction:
-            return "protected", n, None, restriction
-        context.append(dict(conversation=sessions.setdefault(turn["thread"], len(sessions)+1),
-                            at=turn["at"], user=text))
-    if (
-        proof["topic"]
-        and db.execute(
-            "SELECT 1 FROM project_briefs WHERE project=? AND owner=? AND topic=? COLLATE NOCASE",
-            (*who, proof["topic"]),
-        ).fetchone()
-    ):
-        return "boundary", n, None, "该主题已有独立项目档案，请在项目范围内核对。"
-    if not automatic.may_inject(n, None):
-        return "boundary", n, None, "正文含受限信息或疑似指令，不能自动提供给模型。"
-    if not managed_evidence.cloud_safe({"title": title, "body": summary}, delegated=attribution):
-        return "boundary", n, None, _boundary_reason(title, summary)
-    if managed_evidence.has_brief(db, who, n, draft=True, archived=bool(proof.get("archive"))):
-        return "boundary", n, None, "来源关联到独立项目档案，请按项目授权核对。"
 
     def compact(t):
         return "".join(normalize(t).split())
 
-    text = compact(summary)
+    def comparable(label, body):
+        # Ignore a repeated heading for similarity only. Templates and dates
+        # are optional and never used as a test of eligibility or evidence.
+        tail = body.partition("「" + label + "」。")[2]
+        return compact(tail or body)
+
+    text = comparable(title, summary)
 
     def pairs(s):
         return {s[i : i + 2] for i in range(len(s) - 1)}
@@ -374,13 +315,13 @@ def assess(db, who, queue, row, turns=None):
             AND status='active'""",
         who,
     ):
-        other_body = compact(other["body"].split("」。", 1)[-1])
+        other_body = comparable(other["title"], other["body"])
         if (
             text == other_body
             and compact(title) == compact(other["title"])
             and other["kind"] == n["kind"]
             and other["scope"] == "private"
-            and other["body"] == body
+            and other["body"] == summary
         ):
             duplicate = True
             continue
@@ -393,6 +334,20 @@ def assess(db, who, queue, row, turns=None):
             return "conflict", n, None, f"与已有记忆{match}，请核对是否重复或替代旧要求。"
     if duplicate:
         return "duplicate", n, None, ""
+
+
+def assess(db, who, queue, row, turns=None):
+    import agent_tools
+    import review_evidence
+    import sota_review
+
+    state, n, context, reason = review_evidence.prepare(db, who, queue, row, turns)
+    if state != "ready":
+        return state, n, None, reason
+    if not delegated(db, who, queue):
+        limited = _limited_review(db, who, json.loads(row["proof"]), n, turns)
+        if limited:
+            return limited
     try:
         model, tag = sota_review.selected(db, who, queue)
     except agent_tools.Obsolete:
@@ -416,10 +371,7 @@ def assess(db, who, queue, row, turns=None):
             "approve 时 reason 必须为空字符串。manual 时 reason 用 10 到 90 个中文字指出具体疑点及需确认的事实，"
             "不可只说需要复核、原文缺失或证据不足。不要引用凭据、链接或大段原文。"
         ),
-        "text": json.dumps(
-            {"title": title, "requirement": summary, "verified_messages": proof["count"], "user_context": context},
-            ensure_ascii=False,
-        ),
+        "text": json.dumps(context, ensure_ascii=False),
         "brain_schema": {
             "type": "object",
             "properties": {

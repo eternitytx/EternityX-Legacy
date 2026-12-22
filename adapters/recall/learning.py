@@ -484,6 +484,21 @@ def _names(text):
     return _LABEL.sub(label, text)
 
 
+def _private_or_refused(text, plain, checked, compact, *, defer_attribution):
+    """Shared privacy floor. No attribution, ingestion or model decision here."""
+    # 分别记录 is an affirmative instruction. Keep real refusals including 这部分别记录.
+    refusal_text = re.sub(r"(?<!部)分别记录", "逐项记录", plain) if defer_attribution else plain
+    refusal_compact = re.sub(r"\s+", "", _names(refusal_text)) if refusal_text != plain else compact
+    return (
+        _opted_out(plain) or _REFUSAL.search(refusal_compact) or _REFUSAL.search(refusal_text)
+        or _MIXED_REFUSAL.search(plain) or _MIXED_REFUSAL.search(compact)
+        or _LOCAL_BOUNDARY.search(plain) or _LOCAL_BOUNDARY.search(compact)
+        or _NO_TRANSFER.search(plain)
+        or _PRIVATE.search(plain)
+        or blocked(text) or blocked(plain) or (checked != plain and (blocked(checked) or _PRIVATE.search(checked)))
+    )
+
+
 def _permitted(text, limit=4096, *, defer_attribution=False):
     if not isinstance(text, str) or not 0 < len(text) <= limit:
         return False
@@ -492,18 +507,11 @@ def _permitted(text, limit=4096, *, defer_attribution=False):
         return False
     checked = _names(plain)
     compact = re.sub(r"\s+", "", checked)
-    # 分别记录 is an affirmative instruction. Keep real refusals including 这部分别记录.
-    refusal_text = re.sub(r"(?<!部)分别记录", "逐项记录", plain) if defer_attribution else plain
-    refusal_compact = re.sub(r"\s+", "", _names(refusal_text)) if refusal_text != plain else compact
     return not (
         plain.count("\n") > 12 or len(_SPLIT.findall(plain)) > 32
-        or _opted_out(plain) or _REFUSAL.search(refusal_compact) or _REFUSAL.search(refusal_text)
-        or _MIXED_REFUSAL.search(plain) or _MIXED_REFUSAL.search(compact)
-        or _LOCAL_BOUNDARY.search(plain) or _LOCAL_BOUNDARY.search(compact)
-        or _NO_TRANSFER.search(plain)
-        or _PRIVATE.search(plain) or _PRIVILEGED.search(plain) or _PRIVILEGED.search(compact)
+        or _PRIVILEGED.search(plain) or _PRIVILEGED.search(compact)
         or (not defer_attribution and (_FOREIGN.search(checked) or _FOREIGN.search(compact)))
-        or blocked(text) or blocked(plain) or (checked != plain and (blocked(checked) or _PRIVATE.search(checked)))
+        or _private_or_refused(text, plain, checked, compact, defer_attribution=defer_attribution)
     )
 
 

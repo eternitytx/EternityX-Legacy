@@ -51,12 +51,12 @@ class Distribution(unittest.TestCase):
                 with patch.dict(os.environ, {"RECALL_REMOTE_PROFILE": value}):
                     self.assertRaises(ValueError, config.remote_setup)
 
-    def test_only_reviewed_readme_art_is_packaged(self):
-        for name in release.README_ART:
+    def test_only_reviewed_brand_art_is_packaged(self):
+        for name in release.BRAND_ART:
             data = (release.ROOT / name).read_bytes()
             release.source_content(name, data)
             self.assertRaises(ValueError, release.source_content, name, data + b"unreviewed")
-        for name in ("docs/personal.png", "docs/other.svg"):
+        for name in ("docs/personal.png", "docs/other.svg", "studio/other.png"):
             self.assertRaises(ValueError, release.source_path, name)
 
     def test_no_data_in_release_even_if_staged(self):
@@ -88,7 +88,7 @@ class Distribution(unittest.TestCase):
         for name in release.REQUIRED:
             path = root / name
             path.parent.mkdir(parents=True, exist_ok=True)
-            if name in release.README_ART:
+            if name in release.BRAND_ART:
                 path.write_bytes((release.ROOT / name).read_bytes())
             else:
                 path.write_text("synthetic\n")

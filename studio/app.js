@@ -1136,17 +1136,67 @@ function audit() {
   return `<div class="feed">${store.calls.map((c) => `<button class="entry ${log === c.id ? "on" : ""}" data-cmd="showCall ${c.id}">${ico(clientIcon(c.client), "c")}<div><strong>${esc(c.client)}</strong><small>${fmt(c.at)} · ${c.trace ? (c.trace.automatic ? "自动" : "检索") + "返回 " + esc(c.trace.returned) + " 条" : c.hits.length + " 条可回看"}</small></div><time>${esc(c.query)}</time>${I("ChevronRight")}</button>`).join("") || empty("还没有检索记录", "从这里搜索一次，或为客户端开通读取权限。", action("检索记忆", "searchDialog", "Search", "action"))}</div>`;
 }
 
-const brand =
-  '<div class="brand"><div class="mark"><svg width="34" height="36" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="1.8">' +
-  [0, 60, 120]
-    .map(
-      (a) =>
-        '<ellipse cx="18" cy="18" rx="7" ry="16" transform="rotate(' +
-        a +
-        ' 18 18)"/>',
-    )
-    .join("") +
-  '<circle cx="18" cy="18" r="2.5" fill="currentColor" stroke="none"/></svg></div><div>Eterni<em class="brand-end">tyX</em> <span>Studio</span></div></div>';
+const brand = `<div class="brand">
+  <div class="mark"><svg aria-hidden="true" viewBox="0 0 300 300">
+    <g transform="translate(150 150) scale(1)">
+    <path d="M44 -40 C77 -91 111 -109 130 -74 C153 -31 106 18 35 14 L34 2 C104 6 133 -37 118 -65 C106 -88 77 -63 44 -40Z" fill="var(--brand-blue)"/>
+    <circle cx="124" cy="-70" r="10" fill="var(--brand-gold)"/>
+    <g transform="rotate(180)">
+    <path d="M44 -40 C77 -91 111 -109 130 -74 C153 -31 106 18 35 14 L34 2 C104 6 133 -37 118 -65 C106 -88 77 -63 44 -40Z" fill="var(--brand-blue)"/>
+    <circle cx="124" cy="-70" r="10" fill="var(--brand-gold)"/>
+    </g>
+    <g transform="translate(-77 -66) scale(1.0)">
+    <path d="M0 -11 Q1 -1 10 0 Q1 1 0 11 Q-1 1 -10 0 Q-1 -1 0 -11Z" fill="var(--brand-gold)"/>
+    </g>
+    <g transform="rotate(180)">
+    <g transform="translate(-77 -66) scale(1.0)">
+    <path d="M0 -11 Q1 -1 10 0 Q1 1 0 11 Q-1 1 -10 0 Q-1 -1 0 -11Z" fill="var(--brand-gold)"/>
+    </g>
+    </g>
+    <path d="M-53 -73C-7.0000 -20.0000 7.0000 -20.0000 53.0000 -73.0000C54.3522 -74.5580 55.8701 -71.9930 54.9000 -70.4350C15.4000 -9.0000 15.4000 9.0000 54.9000 70.4350C55.8701 71.9930 54.3522 74.5580 53.0000 73.0000C7.0000 20.0000 -7.0000 20.0000 -53.0000 73.0000C-54.3522 74.5580 -55.8701 71.9930 -54.9000 70.4350C-15.4000 9.0000 -15.4000 -9.0000 -54.9000 -70.4350C-55.8701 -71.9930 -54.3522 -74.5580 -53.0000 -73.0000Z" fill="var(--brand-ink)"/>
+    <g transform="translate(0 0) scale(1.8199999999999998)">
+    <path d="M0 -11 Q1 -1 10 0 Q1 1 0 11 Q-1 1 -10 0 Q-1 -1 0 -11Z" fill="var(--brand-gold)"/>
+    </g>
+    </g>
+  </svg></div>
+  <div><svg class="wordmark" viewBox="0 0 532 160" role="img" aria-label="EternityX">
+    <title>EternityX</title>
+    <g transform="translate(-220 -10) scale(1 1) skewX(0)">
+    <g transform="translate(236 35) scale(1 1) skewX(0)">
+    <g transform="translate(0 0) scale(1)">
+    <path fill-rule="evenodd" d="M67 31 C91 -5 27 -6 15 24 C9 39 21 46 35 45 C-14 50 -9 99 35 91 Q55 87 70 67 C37 98 3 87 17 62 Q25 48 52 44 L53 40 C0 47 49 -5 66 13 Q71 18 63 27Z" fill="var(--brand-ink)"/>
+    </g>
+    <g transform="translate(0 0) scale(1)">
+    <path fill-rule="evenodd" d="M86 24 L99 20 L90 42 H106 L104 46 H88 L75 79 C72 88 82 86 95 71 L97 74 C78 98 55 96 64 76 L76 46 H66 L68 42 H78Z" fill="var(--brand-ink)"/>
+    </g>
+    <g transform="translate(0 0) scale(1)">
+    <path fill-rule="evenodd" d="M105 70 C97 92 119 89 137 68 L139 71 C113 106 79 94 96 61 C111 32 145 34 131 55 Q124 66 105 70Z M106 66 C129 60 135 34 120 47 Q112 53 106 66Z" fill="var(--brand-ink)"/>
+    </g>
+    <g transform="translate(0 0) scale(1)">
+    <path fill-rule="evenodd" d="M133 55 C152 31 164 39 154 59 C169 33 185 36 180 50 C175 60 165 54 170 47 C159 53 151 75 145 90 H132 L148 49 Q148 43 135 57Z" fill="var(--brand-ink)"/>
+    </g>
+    <g transform="translate(0 0) scale(1)">
+    <path fill-rule="evenodd" d="M176 57 C194 31 209 38 198 60 C221 29 241 36 229 60 L220 80 C217 88 227 85 239 70 L241 73 C224 97 199 98 208 77 L219 52 C224 39 201 54 192 77 L187 90 H174 L191 49 Q190 44 178 59Z" fill="var(--brand-ink)"/>
+    </g>
+    <g transform="translate(0 0) scale(1)">
+    <path fill-rule="evenodd" d="M236 56 C255 31 267 39 259 57 L248 80 C244 90 259 81 268 69 L270 72 C251 98 227 98 236 77 L249 49 Q248 44 238 58Z" fill="var(--brand-ink)"/>
+    </g>
+    <g transform="translate(12 0) scale(1)">
+    <path fill-rule="evenodd" d="M268 42 H284 L294 20 L308 16 L296 42 H315 L313 46 H294 L279 80 Q274 94 301 71 L304 74 C281 102 257 98 267 76 L282 46 H266Z" fill="var(--brand-ink)"/>
+    </g>
+    <g transform="translate(12 0) scale(1)">
+    <path fill-rule="evenodd" d="M300 73 C312 58 317 39 330 40 Q342 40 334 57 L324 79 C318 96 344 79 359 43 L372 40 L349 95 C336 130 284 127 299 103 Q304 96 321 95 Q298 109 311 115 Q325 121 340 89 L346 76 C326 103 304 97 311 78 L322 53 Q325 42 304 76Z" fill="var(--brand-ink)"/>
+    </g>
+    <g transform="translate(-10 0) scale(1)">
+    <path fill-rule="evenodd" d="M405 37 C430 -5 447 7 448 36 L449 45 C464 24 479 0 493 8 C504 16 489 30 483 17 Q475 17 450 50 C452 92 467 98 497 68 C475 104 440 101 437 63 C413 96 395 101 390 90 C386 80 398 75 402 85 Q413 86 436 57 C432 13 426 12 407 39Z" fill="var(--brand-ink)"/>
+    </g>
+    <g transform="translate(260 24) scale(0.8)">
+    <path d="M0 -11 Q1 -1 10 0 Q1 1 0 11 Q-1 1 -10 0 Q-1 -1 0 -11Z" fill="var(--brand-gold)"/>
+    </g>
+    </g>
+    </g>
+  </svg> <span>Studio</span></div>
+</div>`;
 function btn(icon, title, act) {
   return (
     '<button class="icon" aria-label="' +

@@ -8,6 +8,8 @@
 !/studio/*.html
 !/studio/*.css
 !/studio/*.js
+!/studio/day.png
+!/studio/night.png
 !/mac/codex_setup.py
 !/scripts/prepare_model.py
 !/scripts/studio.py

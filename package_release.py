@@ -31,13 +31,16 @@ SHORTCUTS = {
 
 
 # Reject unknown files even if accidentally staged with git add -f.
-# Only the reviewed README artwork may enter an archive. Do not allow arbitrary screenshots.
-README_ART = {
-    "docs/recall.svg": "ede5e27b7c82a612d6d723604f3cbd5850fe56ea8d11247f25b9bcd3132d73ac",
-    "docs/recall-studio.png": "3babf45540c59eb32da0e3408ba21e57d247657d18c31223dfd016e7543edfc6",
+# Only reviewed README and Studio artwork may enter an archive. Do not allow arbitrary screenshots.
+BRAND_ART = {
+    "docs/recall.svg": "bb99a65d2e8add8ebe089ca2d3913ba1a2e70dc4f64948acfa83b6fb0a95769e",
+    "docs/recall-dark.svg": "22cf190d018d0d5e466449960e8263d438eefdec9fbb5b4b4577624bd5cd3436",
+    "docs/recall-studio.png": "9d437b129932d02d0b9f21c96b8e39b41aa8d4be71256e77b8c26c1eb1449186",
+    "studio/day.png": "74da5e85b88c93c277bc7fac70032bf63d5d744dd199ace5802d775ecc89c17e",
+    "studio/night.png": "f5d17c1456200479cf8d7a8576075f3414ca47b839b1f78aff7fda1c354afaaf",
 }
 SPECIAL = {
-    *README_ART,
+    *BRAND_ART,
     ".gitignore", ".dockerignore", ".env.example", "THIRD_PARTY_NOTICES.md", "Dockerfile", "compose.yaml", "requirements.lock",
     "Start Recall.command", "LICENSE", "LICENSE.md", "NOTICE", "NOTICE.md",
     "README.md", "README.en.md", "CONTRIBUTING.md", "SECURITY.md", "CHANGELOG.md",
@@ -52,7 +55,7 @@ EXTENSIONS = {
     "docs": {".md"}, "scripts": {".py", ".sh"},
 }
 REQUIRED = {
-    *README_ART, "README.en.md",
+    *BRAND_ART, "README.en.md",
     "LICENSE", "THIRD_PARTY_NOTICES.md", "scripts/docker.sh",
     "README.md", "recall.py", "deploy_config.py", "runtime_config.py", "requirements.lock",
     "Dockerfile", "compose.yaml", ".dockerignore", "Start Recall.command",
@@ -77,9 +80,9 @@ def source_path(name):
 
 
 def source_content(name, data):
-    if name in README_ART:
-        if hashlib.sha256(data).hexdigest() != README_ART[name]:
-            raise ValueError(f"README 配图已变更，请核对内容及摘要 {name}")
+    if name in BRAND_ART:
+        if hashlib.sha256(data).hexdigest() != BRAND_ART[name]:
+            raise ValueError(f"品牌配图已变更，请核对内容及摘要 {name}")
         return
     if b"\x00" in data or SECRET.search(data) or (name in REQUIRED and not data):
         raise ValueError(f"请核实文件内容 {name}")

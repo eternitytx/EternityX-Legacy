@@ -1,4 +1,9 @@
-![EternityX 0.99 Beta](docs/recall.svg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/recall-dark.svg">
+  <img src="docs/recall.svg" alt="EternityX" width="100%">
+</picture>
+
+<p align="center"><strong>EternityX · 0.99 Beta</strong></p>
 
 <p align="center"><strong>让 Codex、Hermes 和你的 AI 工具共用一份长期记忆。</strong></p>
 <p align="center">

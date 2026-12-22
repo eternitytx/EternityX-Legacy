@@ -41,7 +41,8 @@ LOGIN_ROUTES = {
 }
 MAX_AGE = 12 * 3600
 WEB_PREFIX = "Studio Web "
-STATIC = {"/": "index.html", "/app.js": "app.js", "/base.css": "base.css", "/app.css": "app.css",
+STATIC = {"/day.png": "day.png", "/night.png": "night.png",
+          "/": "index.html", "/app.js": "app.js", "/base.css": "base.css", "/app.css": "app.css",
           "/branches.js": "branches.js", "/network.js": "network.js",
           "/workspace.js": "workspace.js", "/workspace.css": "workspace.css",
           "/agent.js": "agent.js", "/agent.css": "agent.css",
@@ -234,15 +235,16 @@ def signed_out():
 
 @lru_cache(maxsize=1)
 def _release_assets():
-    """Pin only the public CSS/JS bytes to this immutable Studio release."""
+    """Pin only the public asset bytes to this immutable Studio release."""
     html = (PUBLIC_FILES / STATIC["/"]).read_bytes()
     assets = {}
     for path, name in STATIC.items():
-        if not name.endswith((".js", ".css")):
+        if name == "index.html":
             continue
         data = (PUBLIC_FILES / name).read_bytes()
         url = f"/studio/assets/{sha256(data).hexdigest()}/{name}"
-        assets[url] = (data, "text/css" if name.endswith(".css") else "text/javascript")
+        kind = {".css": "text/css", ".js": "text/javascript", ".png": "image/png"}[Path(name).suffix]
+        assets[url] = (data, kind)
         html = html.replace(f'"{path}"'.encode(), f'"{url}"'.encode())
     return html, assets
 

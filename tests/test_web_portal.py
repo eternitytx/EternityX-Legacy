@@ -441,12 +441,16 @@ class WebTests(unittest.TestCase):
         import re
         from web_portal import STATIC
         doc = self.http.get("/")
-        assets = re.findall(r'"(/studio/assets/[a-f0-9]{64}/[a-z]+[.](?:js|css))"', doc.text)
-        self.assertEqual(len(assets), len(STATIC) - 1)
+        assets = re.findall(r'"(/studio/assets/[a-f0-9]{64}/[a-z]+[.](?:js|css|png))"', doc.text)
+        self.assertEqual({url.split("/")[-1] for url in assets}, set(STATIC.values()) - {"index.html"})
+        self.assertEqual(doc.text.count('rel="apple-touch-icon"'), 2)
         self.assertEqual(doc.headers["cache-control"], "no-store")
         for url in assets:
             reply = self.http.get(url)
             self.assertEqual(reply.status_code, 200)
+            if url.endswith(".png"):
+                self.assertEqual(reply.headers["content-type"], "image/png")
+                self.assertTrue(reply.content.startswith(b"\x89PNG"))
             self.assertEqual(hashlib.sha256(reply.content).hexdigest(), url.split("/")[-2])
             self.assertIn("immutable", reply.headers["cache-control"])
             self.assertIn("private", reply.headers["cache-control"])

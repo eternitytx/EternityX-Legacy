@@ -1,48 +1,62 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="194" viewBox="0 0 1200 194" role="img" aria-labelledby="title desc">
-  <title id="title">EternityX · 恒忆 · 0.99 Beta</title>
-  <desc id="desc">Memory Beyond Time. The EternityX orbital mark connects two fields of memory nodes.</desc>
-  <defs>
-    <radialGradient id="sky" cx="49%" cy="52%" r="66%">
-      <stop stop-color="#302954"/><stop offset=".7" stop-color="#1a1a2e"/><stop offset="1" stop-color="#10131e"/>
-    </radialGradient>
-    <linearGradient id="suffix" x1="0%" x2="100%">
-      <stop stop-color="#c3acff"/><stop offset=".55" stop-color="#98beff"/><stop offset="1" stop-color="#75dfce"/>
-    </linearGradient>
-    <linearGradient id="wire">
-      <stop stop-color="#88eccb"/><stop offset=".5" stop-color="#a794ff"/><stop offset="1" stop-color="#a29bfa" stop-opacity=".08"/>
-    </linearGradient>
-    <linearGradient id="mark" x2=".8" y2="1">
-      <stop stop-color="#96f4e2"/><stop offset=".45" stop-color="#c6bdff"/><stop offset="1" stop-color="#ad94ff"/>
-    </linearGradient>
-    <pattern id="dot" width="22" height="22" patternUnits="userSpaceOnUse"><circle cx="11" cy="11" r=".85" fill="#aaaaca" opacity=".23"/></pattern>
-    <clipPath id="panel"><rect width="1200" height="194" rx="20"/></clipPath>
-    <g id="path">
-      <g fill="none" stroke="url(#wire)" stroke-width="1.35">
-        <path d="M-15 164 C60 164 79 63 164 63 S275 162 406 122"/>
-        <path opacity=".5" d="M-15 47 C60 47 96 151 211 151 S321 46 412 61"/>
-        <path opacity=".45" d="M-10 115 C96 115 87 10 224 10 S263 117 384 159"/>
-        <path opacity=".24" d="M50 210 Q72 94 164 63 T274 -20"/>
-      </g>
-      <g fill="#b6a7ff">
-        <circle cx="164" cy="63" r="5.4"/><circle cx="164" cy="63" r="11" fill="none" stroke="#b6a7ff" opacity=".4"/>
-        <circle cx="211" cy="151" r="3.3"/><circle cx="276" cy="111" r="2.6"/>
-        <circle cx="53" cy="63" r="3" fill="#78dac8"/><circle cx="68" cy="123" r="4.2" fill="#78dac8"/>
-      </g>
-    </g>
-  </defs>
-  <g clip-path="url(#panel)">
-    <rect width="1200" height="194" fill="url(#sky)"/>
-    <rect width="1200" height="194" fill="url(#dot)"/>
-    <use href="#path"/><use href="#path" transform="translate(1200 194) rotate(180)"/>
-    <g transform="translate(404 97)" fill="none" stroke="url(#mark)" stroke-width="4.6">
-      <ellipse rx="18" ry="42"/><ellipse rx="18" ry="42" transform="rotate(60)"/>
-      <ellipse rx="18" ry="42" transform="rotate(120)"/><circle r="6" fill="#d7ceff" stroke="none"/>
-    </g>
-    <g font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, sans-serif">
-      <text x="462" y="106" font-size="66" letter-spacing="-1.5" font-weight="700" fill="#fcfbff">Eterni<tspan fill="url(#suffix)">tyX</tspan></text>
-      <text x="466" y="143" font-size="18" letter-spacing="1.2" fill="#c7c4da">Memory Beyond Time.</text>
-      <rect x="758" y="73" width="104" height="34" rx="17" fill="#b49bff" fill-opacity=".12" stroke="#ad9dec" stroke-opacity=".6"/>
-      <text x="810" y="96" text-anchor="middle" font-size="16" font-weight="600" fill="#d5caff">0.99 Beta</text>
-    </g>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 202" width="920" height="202" role="img" aria-label="EternityX">
+<title>EternityX</title>
+<rect width="920" height="202" rx="18" fill="#FFFBF2"/>
+<g transform="translate(104 1) scale(.67)">
+<g transform="translate(150 150) scale(1)">
+<path d="M44 -40 C77 -91 111 -109 130 -74 C153 -31 106 18 35 14 L34 2 C104 6 133 -37 118 -65 C106 -88 77 -63 44 -40Z" fill="#2D60CD"/>
+<circle cx="124" cy="-70" r="10" fill="#F5A611"/>
+<g transform="rotate(180)">
+<path d="M44 -40 C77 -91 111 -109 130 -74 C153 -31 106 18 35 14 L34 2 C104 6 133 -37 118 -65 C106 -88 77 -63 44 -40Z" fill="#2D60CD"/>
+<circle cx="124" cy="-70" r="10" fill="#F5A611"/>
+</g>
+<g transform="translate(-77 -66) scale(1.0)">
+<path d="M0 -11 Q1 -1 10 0 Q1 1 0 11 Q-1 1 -10 0 Q-1 -1 0 -11Z" fill="#F5A611"/>
+</g>
+<g transform="rotate(180)">
+<g transform="translate(-77 -66) scale(1.0)">
+<path d="M0 -11 Q1 -1 10 0 Q1 1 0 11 Q-1 1 -10 0 Q-1 -1 0 -11Z" fill="#F5A611"/>
+</g>
+</g>
+<path d="M-53 -73C-7.0000 -20.0000 7.0000 -20.0000 53.0000 -73.0000C54.3522 -74.5580 55.8701 -71.9930 54.9000 -70.4350C15.4000 -9.0000 15.4000 9.0000 54.9000 70.4350C55.8701 71.9930 54.3522 74.5580 53.0000 73.0000C7.0000 20.0000 -7.0000 20.0000 -53.0000 73.0000C-54.3522 74.5580 -55.8701 71.9930 -54.9000 70.4350C-15.4000 9.0000 -15.4000 -9.0000 -54.9000 -70.4350C-55.8701 -71.9930 -54.3522 -74.5580 -53.0000 -73.0000Z" fill="#142D74"/>
+<g transform="translate(0 0) scale(1.8199999999999998)">
+<path d="M0 -11 Q1 -1 10 0 Q1 1 0 11 Q-1 1 -10 0 Q-1 -1 0 -11Z" fill="#F5A611"/>
+</g>
+</g>
+</g>
+<g transform="translate(294 16) scale(1.06)">
+<g transform="translate(-220 -10) scale(1 1) skewX(0)">
+<g transform="translate(236 35) scale(1 1) skewX(0)">
+<g transform="translate(0 0) scale(1)">
+<path fill-rule="evenodd" d="M67 31 C91 -5 27 -6 15 24 C9 39 21 46 35 45 C-14 50 -9 99 35 91 Q55 87 70 67 C37 98 3 87 17 62 Q25 48 52 44 L53 40 C0 47 49 -5 66 13 Q71 18 63 27Z" fill="#142D74"/>
+</g>
+<g transform="translate(0 0) scale(1)">
+<path fill-rule="evenodd" d="M86 24 L99 20 L90 42 H106 L104 46 H88 L75 79 C72 88 82 86 95 71 L97 74 C78 98 55 96 64 76 L76 46 H66 L68 42 H78Z" fill="#142D74"/>
+</g>
+<g transform="translate(0 0) scale(1)">
+<path fill-rule="evenodd" d="M105 70 C97 92 119 89 137 68 L139 71 C113 106 79 94 96 61 C111 32 145 34 131 55 Q124 66 105 70Z M106 66 C129 60 135 34 120 47 Q112 53 106 66Z" fill="#142D74"/>
+</g>
+<g transform="translate(0 0) scale(1)">
+<path fill-rule="evenodd" d="M133 55 C152 31 164 39 154 59 C169 33 185 36 180 50 C175 60 165 54 170 47 C159 53 151 75 145 90 H132 L148 49 Q148 43 135 57Z" fill="#142D74"/>
+</g>
+<g transform="translate(0 0) scale(1)">
+<path fill-rule="evenodd" d="M176 57 C194 31 209 38 198 60 C221 29 241 36 229 60 L220 80 C217 88 227 85 239 70 L241 73 C224 97 199 98 208 77 L219 52 C224 39 201 54 192 77 L187 90 H174 L191 49 Q190 44 178 59Z" fill="#142D74"/>
+</g>
+<g transform="translate(0 0) scale(1)">
+<path fill-rule="evenodd" d="M236 56 C255 31 267 39 259 57 L248 80 C244 90 259 81 268 69 L270 72 C251 98 227 98 236 77 L249 49 Q248 44 238 58Z" fill="#142D74"/>
+</g>
+<g transform="translate(12 0) scale(1)">
+<path fill-rule="evenodd" d="M268 42 H284 L294 20 L308 16 L296 42 H315 L313 46 H294 L279 80 Q274 94 301 71 L304 74 C281 102 257 98 267 76 L282 46 H266Z" fill="#142D74"/>
+</g>
+<g transform="translate(12 0) scale(1)">
+<path fill-rule="evenodd" d="M300 73 C312 58 317 39 330 40 Q342 40 334 57 L324 79 C318 96 344 79 359 43 L372 40 L349 95 C336 130 284 127 299 103 Q304 96 321 95 Q298 109 311 115 Q325 121 340 89 L346 76 C326 103 304 97 311 78 L322 53 Q325 42 304 76Z" fill="#142D74"/>
+</g>
+<g transform="translate(-10 0) scale(1)">
+<path fill-rule="evenodd" d="M405 37 C430 -5 447 7 448 36 L449 45 C464 24 479 0 493 8 C504 16 489 30 483 17 Q475 17 450 50 C452 92 467 98 497 68 C475 104 440 101 437 63 C413 96 395 101 390 90 C386 80 398 75 402 85 Q413 86 436 57 C432 13 426 12 407 39Z" fill="#142D74"/>
+</g>
+<g transform="translate(260 24) scale(0.8)">
+<path d="M0 -11 Q1 -1 10 0 Q1 1 0 11 Q-1 1 -10 0 Q-1 -1 0 -11Z" fill="#F5A611"/>
+</g>
+</g>
+</g>
+</g>
 </svg>

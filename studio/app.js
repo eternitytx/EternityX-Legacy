@@ -133,7 +133,7 @@ async function api(path, body, method = body ? "POST" : "GET", stillCurrent, can
       login(
         webStudio
           ? "登录已过期或已切换项目，请刷新或重新登录。"
-          : "登录已失效，请重新打开 Recall。",
+          : "登录已失效，请重新打开 EternityX。",
       );
     }
     const problem = new Error(
@@ -270,7 +270,7 @@ function memberReceipt(result) {
     e.currentTarget.textContent = reveal ? "隐藏" : "显示";
   };
   $("#copy-recovery").onclick = () => copyApi(
-    "Recall Studio\n账号：" + result.user + "\n恢复码：" + result.recovery, $(".entry-footnote"),
+    "EternityX Studio\n账号：" + result.user + "\n恢复码：" + result.recovery, $(".entry-footnote"),
     "已复制，请保存到私人密码管理器。");
   $("#member-ready").onclick = () => {
     history.replaceState(null, "", "/#clients");
@@ -377,7 +377,7 @@ function showEntry(mode, info = "") {
       ? `<button type="button" class="entry-cancel" id="cancel-setup">取消本次设置</button>`
       : `<div class="member-links"><button type="button" id="member-open">首次开通个人登录</button>
           <button type="button" id="member-reset">找回个人口令</button></div>
-         <details><summary>忘记管理口令？</summary><p>管理账号仍使用 Recall 服务器 本机恢复命令，详见交付目录 docs 下的 https.md。</p></details>`;
+         <details><summary>忘记管理口令？</summary><p>管理账号仍使用 EternityX 服务器本机恢复命令，详见交付目录 docs 下的 https.md。</p></details>`;
   }
   displayPanel(`<h1 id="access-title">${title}</h1>
     <p class="muted">${description}</p>
@@ -621,12 +621,12 @@ async function checkUpdates() {
     ) {
       await refresh(false, true);
     }
-    if (failedChecks >= 2) notice("已重新连接 Recall。");
+    if (failedChecks >= 2) notice("已重新连接 EternityX。");
     failedChecks = 0;
   } catch {
     if ($("#contextPreview")) modal.close();
     if (token && ++failedChecks === 2)
-      notice("暂时无法同步，请检查 Recall 服务器 连接。");
+      notice("暂时无法同步，请检查 EternityX 服务器连接。");
   } finally {
     checking = false;
   }
@@ -1146,7 +1146,7 @@ const brand =
         ' 18 18)"/>',
     )
     .join("") +
-  '<circle cx="18" cy="18" r="2.5" fill="currentColor" stroke="none"/></svg></div><div>Recall <span>Studio</span></div></div>';
+  '<circle cx="18" cy="18" r="2.5" fill="currentColor" stroke="none"/></svg></div><div>Eterni<em class="brand-end">tyX</em> <span>Studio</span></div></div>';
 function btn(icon, title, act) {
   return (
     '<button class="icon" aria-label="' +
@@ -3372,7 +3372,7 @@ function deviceGrant({token:key, prompt:guide, config}, live) {
     } else if (button.hasAttribute("data-download")) {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([guide],{type:"text/markdown;charset=utf-8"}));
-      link.download = "Recall-device.md";
+      link.download = "EternityX-device.md";
       link.click();
       const url = link.href;
       setTimeout(() => URL.revokeObjectURL(url), 1500);
@@ -3670,7 +3670,7 @@ function showConfig(p, key) {
   const config = { url: location.origin, token: key, capture: "off" };
   popup(
     "保存凭证文件",
-    `<p class="description">${esc(p.client)} 的凭证只显示一次。文件包含访问密钥，保存在私人目录，勿放入项目仓库。连接器默认关闭自动采集。</p><div class="actions"><button class="primary" id="download">下载 recall.json</button></div><details><summary>通过 HTTP 直接接入</summary><p class="description">在客户端选择 Streamable HTTP。将下载文件中的 token 填入 Bearer 凭证栏。</p><pre>${esc(location.origin)}/mcp</pre><p class="description">REST API 的根地址为 ${esc(location.origin)}/v1。此凭证限本机或安全隧道，网络调用请另选 HTTP API。</p></details><details><summary>通过本地脚本接入</summary><p class="description">将文件权限设为仅本人可读写后，在 Recall 源码目录执行。可双击配套接入工具，或在下方命令中选用 mcp、codex、hermes 或 bridge 生成独立配置。</p><pre>chmod 600 ~/Downloads/recall.json
+    `<p class="description">${esc(p.client)} 的凭证只显示一次。文件包含访问密钥，保存在私人目录，勿放入项目仓库。连接器默认关闭自动采集。</p><div class="actions"><button class="primary" id="download">下载 recall.json</button></div><details><summary>通过 HTTP 直接接入</summary><p class="description">在客户端选择 Streamable HTTP。将下载文件中的 token 填入 Bearer 凭证栏。</p><pre>${esc(location.origin)}/mcp</pre><p class="description">REST API 的根地址为 ${esc(location.origin)}/v1。此凭证限本机或安全隧道，网络调用请另选 HTTP API。</p></details><details><summary>通过本地脚本接入</summary><p class="description">将文件权限设为仅本人可读写后，在 EternityX 源码目录执行。可双击配套接入工具，或在下方命令中选用 mcp、codex、hermes 或 bridge 生成独立配置。</p><pre>chmod 600 ~/Downloads/recall.json
 .runtime/bin/python connect.py doctor --config ~/Downloads/recall.json
 .runtime/bin/python connect.py mcp --config ~/Downloads/recall.json --out ~/Downloads/Cache/recall-mcp</pre></details>`,
   );
@@ -3962,7 +3962,7 @@ async function refine() {
         model.host +
         "（" +
         model.model +
-        "）生成建议？Recall 会在本地检查标题和项目字段，仅向模型发送下方正文。请先核对是否包含私人信息。\n\n" +
+        "）生成建议？EternityX 会在本地检查标题和项目字段，仅向模型发送下方正文。请先核对是否包含私人信息。\n\n" +
         text,
     )
   )
@@ -4560,7 +4560,7 @@ function renderLibraryDoc(article, doc, live) {
   ${
     refs.some((r) => !r.locked)
       ? `<details class="refhelp"><summary>如何直接引用</summary>
-  <p>路径指向 Recall 服务器 上的加密文件。首次使用时，在 Recall 服务器 终端将这份引用绑定到可信程序。以后可重复调用，程序从临时只读文件接收原值。</p>
+  <p>路径指向 EternityX 服务器上的加密文件。首次使用时，在 EternityX 服务器终端将这份引用绑定到可信程序。以后可重复调用，程序从临时只读文件接收原值。</p>
   <code>~/Recall/bin/recall-key run 文件路径 -- /程序绝对路径 --key-file '{keyfile}'</code>
   <p>首次绑定时将 run 换成 allow。请按实际程序调整参数，保留独立的 {keyfile}。凭据有效性未经外部验证。</p></details>`
       : ""

@@ -1,4 +1,4 @@
-# Recall 文字找图
+# EternityX 文字找图
 
 在 Codex、Hermes 原生工具、stdio MCP 和 Streamable HTTP MCP 中，只有用户明确要求找图时才调用已有的 `recall_search`，并传入以下参数。
 

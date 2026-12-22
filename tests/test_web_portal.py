@@ -464,7 +464,7 @@ class WebTests(unittest.TestCase):
             self.assertEqual(r.headers["cache-control"], "no-store")
             self.assertIn("script-src 'self';", r.headers["content-security-policy"])
             self.assertNotIn(self.key, r.text)
-        self.assertIn("Recall Studio", self.http.get("/").text)
+        self.assertIn("EternityX Studio", self.http.get("/").text)
         for path in (
             "/v1/login",
             "/vault",

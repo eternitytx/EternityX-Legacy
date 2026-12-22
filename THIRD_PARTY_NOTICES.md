@@ -2,7 +2,7 @@
 
 ## Included graphics
 
-Recall Studio uses [Lucide](https://lucide.dev/) icons, including icons derived from [Feather](https://feathericons.com/). The original ISC and MIT notices, copyright lines and list of derived icons are retained in [studio/index.html](studio/index.html). Preserve those notices when distributing the graphics.
+EternityX Studio uses [Lucide](https://lucide.dev/) icons, including icons derived from [Feather](https://feathericons.com/). The original ISC and MIT notices, copyright lines and list of derived icons are retained in [studio/index.html](studio/index.html). Preserve those notices when distributing the graphics.
 
 ## Downloaded separately
 

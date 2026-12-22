@@ -178,7 +178,7 @@ def _pair(url, key, payload):
     ticket, pin = pending["ticket"], pending["pin"]
     if not (_KEY.fullmatch(ticket) and ticket.startswith("rka_wait_") and re.fullmatch("[0-9]{6}", pin)):
         raise ValueError
-    print(f"请在原 Recall Studio 核对账号、空间和设备，输入确认码 {pin}。", file=sys.stderr, flush=True)
+    print(f"请在原 EternityX Studio 核对账号、空间和设备，输入确认码 {pin}。", file=sys.stderr, flush=True)
     deadline = time.monotonic() + 600
     while time.monotonic() < deadline:
         time.sleep(2)

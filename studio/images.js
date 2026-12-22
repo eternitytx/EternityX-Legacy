@@ -305,7 +305,7 @@
                 {
                   upload: result.duplicate
                     ? "图片已存在，保留原有内容和权限。"
-                    : "已保存到 Recall 服务器，不会自动发送到云端。",
+                    : "已保存到 EternityX 服务器，不会自动发送到云端。",
                   analyze: "已提交云端识别。",
                   edit: "已保存到本机，客户端检索已关闭。",
                   access: "检索权限已更新。",
@@ -370,7 +370,7 @@
       const title =
         request.op === "similar" ? "相似图片" : request.op === "search" ? "搜索结果" : "全部图片";
       out.innerHTML = `<div class="ph-row"><h3>${title} <small>${items.length} / ${esc(total)}</small></h3>${request.op !== "list" ? button("reset", "全部图片", "ArrowLeft") : button("refresh", "刷新", "RotateCcw")}</div>
-  <p class="ph-meta">${availability}<br>文字和参考图仅在 Recall 服务器 检索，可拖放或粘贴图片${engine.ready === false ? " · 图片处理工具不可用" : ""}</p>
+  <p class="ph-meta">${availability}<br>文字和参考图仅在 EternityX 服务器检索，可拖放或粘贴图片${engine.ready === false ? " · 图片处理工具不可用" : ""}</p>
   ${
     items.length
       ? `<div class="ph-grid">${items

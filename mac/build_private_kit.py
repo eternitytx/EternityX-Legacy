@@ -68,7 +68,7 @@ def bundle(src, out, origin=None):
         script = out / (name + ".command")
         atomic(script, launcher(action), 0o700)
         subprocess.run(["/bin/zsh", "-n", str(script)], check=True)
-    atomic(out / "使用说明.md", f"""# Recall 0.99 Beta Mac 接入工具
+    atomic(out / "使用说明.md", f"""# EternityX 0.99 Beta Mac 接入工具
 
 此包仅供{meta['display']}本人使用，连接 {origin} 上的「{meta['project']}」。安装或升级前请先打开桌面版 Codex。使用本人 macOS 账户，需可用的 Python 3.9 或更新版本。如果系统提示安装开发工具，请先完成安装。
 
@@ -80,7 +80,7 @@ def bundle(src, out, origin=None):
 
 ## 数据如何使用
 
-问题只在已授权范围内发给 Recall 检索。本人同意自动记忆后，桌面主对话只提交筛选过的短句。明确保存和高置信度确认可生效，冲突和助手经验留待本人审核。默认使用本地规则。一次请求可明确说「本轮不要记忆」或「本轮不要召回」。不扫描旧会话，子代理和自动任务不继承本人写入权限。
+问题只在已授权范围内发给 EternityX 检索。本人同意自动记忆后，桌面主对话只提交筛选过的短句。明确保存和高置信度确认可生效，冲突和助手经验留待本人审核。默认使用本地规则。一次请求可明确说「本轮不要记忆」或「本轮不要召回」。不扫描旧会话，子代理和自动任务不继承本人写入权限。
 
 仅召回不附带 Git 分支。本人开启自动记忆并配对后，获准目录中的检索和项目进展可附带通过检查的当前 Git 分支名，用来区分不同分支。请勿把私密信息写进分支名。普通偏好不绑定分支。不会为此上传整段对话、本机目录、远程仓库地址或项目凭据。分支不明确时会跳过受影响的进展，离线重试保留采集时的分支。
 
@@ -137,7 +137,7 @@ def build(src, dest, password_file):
         with tempfile.TemporaryDirectory(prefix=".building-", dir=dest.parent) as temporary:
             img = Path(temporary) / "kit.dmg"
             subprocess.run([hdi, "create", "-quiet", "-format", "UDZO", "-encryption", "AES-256",
-                            "-volname", "Recall 0.99 Beta", "-srcfolder", str(srcdir), "-stdinpass", str(img)],
+                            "-volname", "EternityX 0.99 Beta", "-srcfolder", str(srcdir), "-stdinpass", str(img)],
                            check=True, input=secret)
             need(image_info(img), "镜像未加密。")
             subprocess.run([hdi, "verify", "-quiet", "-stdinpass", str(img)], check=True, input=secret)

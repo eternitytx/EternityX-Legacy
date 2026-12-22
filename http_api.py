@@ -184,7 +184,7 @@ def public_contract(app):
     refs(paths)
     return dict(
         openapi=source["openapi"],
-        info={"title": "Recall HTTP API", "version": VERSION},
+        info={"title": "EternityX HTTP API", "version": VERSION},
         paths=paths,
         components={
             "schemas": schemas,

@@ -308,7 +308,7 @@ async def browser(gateway, scope, receive, send, peer, headers):
     if "authorization" in headers or "x-api-key" in headers:
         return await reply(401, "请使用独立的管理登录")
     if path not in LOGIN_ROUTES and "cookie" not in headers:
-        return await reply(401, "请先登录 Recall Studio。")
+        return await reply(401, "请先登录 EternityX Studio。")
     origins = headers.getlist("origin")
     if (
         (origins != [access.origin] and not (method == "GET" and not origins))
@@ -371,7 +371,7 @@ async def browser(gateway, scope, receive, send, peer, headers):
         session = request.cookies.get(COOKIE)
         actor = await run_in_threadpool(access.authenticate, gateway.store, session)
     except PermissionError:
-        return await reply(401, "请先登录 Recall Studio。")
+        return await reply(401, "请先登录 EternityX Studio。")
     if path == "/studio/session":
         return await JSONResponse({"session": actor["id"]}, headers=WEB_HEADERS)(scope, receive, send)
     if headers.getlist("x-recall-session") != [actor["id"]]:

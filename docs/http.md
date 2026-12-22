@@ -1,4 +1,4 @@
-# 通过 HTTP 调用 Recall
+# 通过 HTTP 调用 EternityX
 
 [快速开始](quickstart.md) · [HTTPS 与反向代理](https.md) · [客户端开发手册](connectors.md)
 

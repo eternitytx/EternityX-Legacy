@@ -1,10 +1,13 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1200" height="194" viewBox="0 0 1200 194" role="img" aria-labelledby="title desc">
-  <title id="title">Recall 0.99 Beta</title>
-  <desc id="desc">The Recall Studio orbital mark surrounded by connected memory nodes.</desc>
+  <title id="title">EternityX · 恒忆 · 0.99 Beta</title>
+  <desc id="desc">Memory Beyond Time. The EternityX orbital mark connects two fields of memory nodes.</desc>
   <defs>
     <radialGradient id="sky" cx="49%" cy="52%" r="66%">
       <stop stop-color="#302954"/><stop offset=".7" stop-color="#1a1a2e"/><stop offset="1" stop-color="#10131e"/>
     </radialGradient>
+    <linearGradient id="suffix" x1="0%" x2="100%">
+      <stop stop-color="#c3acff"/><stop offset=".55" stop-color="#98beff"/><stop offset="1" stop-color="#75dfce"/>
+    </linearGradient>
     <linearGradient id="wire">
       <stop stop-color="#88eccb"/><stop offset=".5" stop-color="#a794ff"/><stop offset="1" stop-color="#a29bfa" stop-opacity=".08"/>
     </linearGradient>
@@ -31,14 +34,15 @@
     <rect width="1200" height="194" fill="url(#sky)"/>
     <rect width="1200" height="194" fill="url(#dot)"/>
     <use href="#path"/><use href="#path" transform="translate(1200 194) rotate(180)"/>
-    <g transform="translate(454 97)" fill="none" stroke="url(#mark)" stroke-width="4.6">
+    <g transform="translate(404 97)" fill="none" stroke="url(#mark)" stroke-width="4.6">
       <ellipse rx="18" ry="42"/><ellipse rx="18" ry="42" transform="rotate(60)"/>
       <ellipse rx="18" ry="42" transform="rotate(120)"/><circle r="6" fill="#d7ceff" stroke="none"/>
     </g>
     <g font-family="Inter, -apple-system, BlinkMacSystemFont, Arial, sans-serif">
-      <text x="514" y="120" font-size="68" letter-spacing="-3" font-weight="700" fill="#fcfbff">Recall</text>
-      <rect x="719" y="80" width="104" height="34" rx="17" fill="#b49bff" fill-opacity=".12" stroke="#ad9dec" stroke-opacity=".6"/>
-      <text x="771" y="103" text-anchor="middle" font-size="16" font-weight="600" fill="#d5caff">0.99 Beta</text>
+      <text x="462" y="106" font-size="66" letter-spacing="-1.5" font-weight="700" fill="#fcfbff">Eterni<tspan fill="url(#suffix)">tyX</tspan></text>
+      <text x="466" y="143" font-size="18" letter-spacing="1.2" fill="#c7c4da">Memory Beyond Time.</text>
+      <rect x="758" y="73" width="104" height="34" rx="17" fill="#b49bff" fill-opacity=".12" stroke="#ad9dec" stroke-opacity=".6"/>
+      <text x="810" y="96" text-anchor="middle" font-size="16" font-weight="600" fill="#d5caff">0.99 Beta</text>
     </g>
   </g>
 </svg>

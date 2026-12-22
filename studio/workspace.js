@@ -52,7 +52,7 @@ const workspace = (() => {
     ++homeRequest;
     lastView = "list";
     current = pending = previousMemory = privacyDetail = "";
-    document.title = "Recall Studio";
+    document.title = "EternityX Studio · 恒忆";
     $("#app").replaceChildren();
   }
   function initial(fragment) {
@@ -103,7 +103,7 @@ const workspace = (() => {
     const [id, label] = entry(current);
     const parent = parentOf(id);
     const activity = ["reviews","calls","curator","conflicts"].includes(id);
-    document.title = (window.recallSettings.category(current) || label) + " · Recall Studio";
+    document.title = (window.recallSettings.category(current) || label) + " · EternityX Studio";
     $("header").innerHTML =
       `<button id="openMenu" class="icon" aria-label="打开导航" aria-controls="rail" data-cmd="menu">${I("Menu")}</button>
       <button class="crumb-project" data-cmd="spacesDialog" title="切换项目与管理成员">${I("Folder")}<span class="truncate">${esc(store.project)}</span></button>

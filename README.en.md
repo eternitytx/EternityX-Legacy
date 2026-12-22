@@ -1,4 +1,4 @@
-![Recall 0.99 Beta](docs/recall.svg)
+![EternityX 0.99 Beta](docs/recall.svg)
 
 <p align="center"><strong>Shared long-term memory for Codex, Hermes and your own AI tools.</strong></p>
 <p align="center">
@@ -15,13 +15,15 @@ You scheduled a review for Thursday in Codex, then moved it to Friday. Open a ne
 >
 > **Hermes**　Friday at 10 am. Thursday is for field tests. On Friday we'll check the offline maps and off-route alerts.
 
-Recall is a self-hosted memory service. Give each client its own credential for the same identity and project. Both can retrieve the current decision. Open the version history in Studio to see the original Thursday schedule.
+**EternityX** (formerly Recall) is a self-hosted memory service. Give each client its own credential for the same identity and project. Both can retrieve the current decision. Open the version history in Studio to see the original Thursday schedule.
 
-![Recall Studio showing the revised Friday review, its source, visibility and version number.](docs/recall-studio.png)
+![EternityX Studio showing the revised Friday review, its source, visibility and version number.](docs/recall-studio.png)
 
-*The conversation is illustrative. The screenshot shows a real Studio instance with fictional project data. The interface and detailed guides are primarily in Chinese.*
+*The conversation is illustrative. The screenshot shows Studio with fictional project data. The interface and detailed guides are primarily in Chinese.*
 
 ## Run locally
+
+Upgrading from Recall? Keep your existing data directory. The launcher, the `recall` MCP server name and the `RECALL_*` environment variables retain their original names.
 
 Start from the source directory and choose one option. The first run downloads dependencies and a Chinese embedding model of about 48 MB. **Saving, searching and viewing earlier versions work without a cloud API key.**
 
@@ -39,7 +41,7 @@ To try it, save a private note in Studio with the review scheduled for Thursday.
 
 ## Connect your tools
 
-In Studio, open Devices and Keys and choose one-time pairing. Send the prompt to Codex or Hermes on the new device. Within 10 minutes, return to the same Studio window, verify the account, space and device, and enter the six-digit code shown on the new device. Pair each client separately. Keep long-term keys out of chat. For manual setup, follow `/connect.md` on your Recall server and enter the device key in a local terminal. Full setup requires Python 3.11 or later.
+In Studio, open Devices and Keys and choose one-time pairing. Send the prompt to Codex or Hermes on the new device. Within 10 minutes, return to the same Studio window, verify the account, space and device, and enter the six-digit code shown on the new device. Pair each client separately. Keep long-term keys out of chat. For manual setup, follow `/connect.md` on your EternityX server and enter the device key in a local terminal. Full setup requires Python 3.11 or later.
 
 Codex uses Streamable HTTP at `/mcp` alongside locally reviewed hooks. A new Hermes profile keeps its native memory provider and adds MCP for capability checks and draft proposals. Check existing connections before installing to avoid duplicate profiles.
 
@@ -52,7 +54,7 @@ Issue a separate credential for each client in Studio. Use the same identity and
 | [Other MCP clients](docs/connectors.md#mcp) | Search, read sources and propose private drafts. Automatic invocation depends on the host. |
 | [Your application](docs/http.md) | Use the HTTP API. Configure [HTTPS](docs/https.md) before connecting across devices. |
 
-## What does Recall remember?
+## What does EternityX remember?
 
 **When you ask**, keyword and vector search run locally first. Routine automatic recall supplies up to four relevant memories and skips recognized conflicts. To opt out for a turn, say “Do not remember or recall anything this turn.”.
 

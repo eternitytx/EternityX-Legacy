@@ -105,7 +105,7 @@ window.recallAutomation = (() => {
       : "已停止自动采集、整理和后台外发。重新启用时请核对权限。";
     const n = d.connections.filter(c => c.effective).length;
     const capture = n ? `${n} 个连接可采集` : "没有可采集的连接";
-    if (d.mode === "local") return capture + "，仅在 Recall 服务器本地整理。";
+    if (d.mode === "local") return capture + "，仅在 EternityX 服务器本地整理。";
     const targets = d.providers.filter(p => p.authorized).map(p => provider(p.key));
     const total = d.connections.filter(c => c.authorized && c.paired).length;
     const size = scopeSize(total, d.existing?.authorized);
@@ -387,7 +387,7 @@ window.recallAutomation = (() => {
       </dl></details>`;
   }
   const dailyHour = hour => String(hour).padStart(2,"0") + ":00";
-  const dailyScope = "Recall 服务器 每天检查本人空间的全部有效私人记忆，在本地核对权限并按需脱敏。所选强模型分批阅读获准正文，梳理主题、项目进展和跨项目经验，核对事实变化、冲突与重复。每条建议附两条证据。";
+  const dailyScope = "EternityX 服务器每天检查本人空间的全部有效私人记忆，在本地核对权限并按需脱敏。所选强模型分批阅读获准正文，梳理主题、项目进展和跨项目经验，核对事实变化、冲突与重复。每条建议附两条证据。";
   const dailyRevoke = "暂时停跑和修改时间均保留全库许可。撤销后，依赖此许可的建议将失效，重新开启只会恢复普通整理。";
   function dailyClock(d, mode, showNext = true) {
     const scope = d.full_read === true ? "全库整理" : "普通配对";
@@ -1449,7 +1449,7 @@ window.recallAutomation = (() => {
         <fieldset ${eligible ? "" : "disabled"}><legend>私人草稿</legend>
           <label><input type="checkbox" name="drafts" ${s.drafts ? "checked" : ""}>自动审核已核对来源的 Codex 项目需求</label>
           <small>只发送通过外发检查的精选需求和对应用户原话。来源核验通过的低风险需求可以生效，完全重复的草稿归档。</small>
-          <label><input type="checkbox" name="delegated" ${s.delegated ? "checked" : ""} ${active?.slot==="astra" ? "" : "disabled"}>由 Recall Astra 做最终决定</label>
+          <label><input type="checkbox" name="delegated" ${s.delegated ? "checked" : ""} ${active?.slot==="astra" ? "" : "disabled"}>由 Astra 做最终决定</label>
           <small>接管本空间现有和新增的私人草稿、学习候选与整理建议。依据不足时不采纳，受限内容仅在本地处理。原文和决定可追溯。关闭后恢复原审核方式。</small>
         </fieldset>
         ${eligible ? '<button type="submit" class="primary">保存审核设置</button>' : `<small>需先核对全库整理授权与运行状态。</small>${action("每日整理","route daily","ArrowRight","action")}`}
@@ -1549,7 +1549,7 @@ window.recallAutomation = (() => {
         ${archiveCoverage(a)}
         <small>${archiveScope}</small>
         <small>${!a.available ? "服务端档案目录不可用。" : d.suspended ? "暂时停止同步，已有授权和受管副本保留。" :
-          "副本保存在 Recall 服务器 的私人目录，关闭归档时会清理副本并保留原记忆。"}</small></div>
+          "副本保存在 EternityX 服务器的私人目录，关闭归档时会清理副本并保留原记忆。"}</small></div>
         ${write && a.available && (a.enabled || editing) && typeof a.enabled === "boolean" ? `<button type="button" ${a.enabled ? 'class="au-revoke"' : ""} data-setting="archive">${a.enabled ? "关闭并清理副本" : "启用档案"}</button>` : ""}
       </section></section>` : ""}
       ${extra.maintenance || ""}${extra.plans || ""}`)}`;
@@ -1606,7 +1606,7 @@ window.recallAutomation = (() => {
         window.recallDevices.computer(c) || "设备未知", window.recallDevices.program(c) || c.channel,
         window.recallDevices.agent(c) || "Agent 未知", "尾号 " + c.id.slice(-6),
       ].join(" · ")).join("\n");
-      prompt = body.enabled ? `为${scope}的以下连接开启自动深查？\n\n${labels}\n\n本地证据不足或需要核对复杂决策时，Recall 可将本轮合规短问题发送至所选 Flash 或 SOTA 模型。实际检索在本地完成。开启每日整理后，SOTA 还可收到读写汇总数字。调用可能产生费用。新连接需另行授权。${d.optimization?.enabled ? "更改范围将关闭自动优化，需重新开启。" : ""}` :
+      prompt = body.enabled ? `为${scope}的以下连接开启自动深查？\n\n${labels}\n\n本地证据不足或需要核对复杂决策时，EternityX 可将本轮合规短问题发送至所选 Flash 或 SOTA 模型。实际检索在本地完成。开启每日整理后，SOTA 还可收到读写汇总数字。调用可能产生费用。新连接需另行授权。${d.optimization?.enabled ? "更改范围将关闭自动优化，需重新开启。" : ""}` :
         `关闭${scope}所有连接的自动深查和读写复盘？${d.optimization?.enabled ? "自动检索优化也将停止。" : ""}本地召回与原有每日整理保留，已发出的调用仍按实际用量计费。`;
     } else if (op === "model_role") {
       const role=element.dataset.role, state=d.roles?.[role], slot=new FormData(element).get("slot");
@@ -1631,7 +1631,7 @@ window.recallAutomation = (() => {
       prompt = (switching ? `确认授权 ${model.host} 上的 ${model.model} 从下一轮起审核${scope}的每日全库范围？获准正文会按原规则脱敏后发送，可能产生模型费用。不会重发历史任务。` :
         `确认修改${scope}的 SOTA 审核设置？`) +
         (body.drafts ? "允许发送精选需求和经核验的对应用户原话供强模型审核，可能产生费用，低风险草稿可自动生效。" : "关闭新草稿自动审核。") +
-        (body.delegated ? "授权 Recall Astra 审核现有和未来的学习片段与整理建议，自动采纳或不采纳，无需逐条确认。" : "") +
+        (body.delegated ? "授权 Astra 审核现有和未来的学习片段与整理建议，自动采纳或不采纳，无需逐条确认。" : "") +
         (body.automatic ? "有依据的低风险关系自动显示在私人图谱。" : "已有自动关联也会回到人工复核，保留本人决定。");
     } else if (op === "daily_pause") {
       if (!d.daily?.enabled || !d.daily.available || d.mode !== "managed" || typeof d.daily.paused !== "boolean") return;
@@ -1656,7 +1656,7 @@ window.recallAutomation = (() => {
       prompt = `撤销${scope}的「${rule.topic}」归库规则？「${rule.target}」中的对应引用将立即隐藏，原文保留。`;
     } else if (op === "archive" && d.archive.available) {
       body.enabled = !d.archive.enabled;
-      prompt = body.enabled ? `为${scope}启用持续归档？Recall 服务器 将在限本人访问的目录持续写入可读的 Markdown 副本。${archiveScope}退出登录后仍会同步。` :
+      prompt = body.enabled ? `为${scope}启用持续归档？EternityX 服务器将在限本人访问的目录持续写入可读的 Markdown 副本。${archiveScope}退出登录后仍会同步。` :
         `停止${scope}的归档并清理受管 Markdown 副本？原记忆保留，重新启用需要再次授权。`;
     } else if (op === "astra_daily" && d.daily) {
       const value = stopDaily ? d.daily.hour : new FormData(element).get("hour");
@@ -1809,7 +1809,7 @@ window.recallAutomation = (() => {
     const complete = (d.mode === "managed" || revokeOnly) && eligible > 0 && eligible === authorized;
     const partial = authorized > 0 && authorized < eligible;
     const options = {
-      local: "在 Recall 服务器上整理，后台不发云。",
+      local: "在 EternityX 服务器上整理，后台不发云。",
       managed: "按任务选择获准的模型，项目摘要沿用单独授权。",
     };
     const modelsUI = ["astra", "flash"].map(k => {

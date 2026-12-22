@@ -581,7 +581,7 @@ async function exercise(browser,theme) {
   await p.keyboard.press("Escape");
   await archive.click();
   await ready();
-  assert.match(dialogs.at(-1),/Recall 服务器.*退出登录/);
+  assert.match(dialogs.at(-1),/EternityX 服务器.*退出登录/);
   for (const text of [dialogs.at(-1), await settings.innerText()])
     assert.match(text,/已授权且来源可核验的当前私人存量记忆.*敏感和受限内容不入档.*仅有云端授权不会自动开启/);
   assert.equal(writes.length,0);

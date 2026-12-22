@@ -64,7 +64,7 @@ def smoke(home, model):
 
     with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False, timeout=12) as client:
         with running(env, client) as health:
-            assert "Recall Studio" in client.get("/").raise_for_status().text
+            assert "EternityX Studio" in client.get("/").raise_for_status().text
             ticket = dict(ticket=cli("ticket"))
             session = client.post("/v1/login", json=ticket).raise_for_status().json()
             assert client.post("/v1/login", json=ticket).status_code in (401, 403)

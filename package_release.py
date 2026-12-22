@@ -11,11 +11,11 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 VERSION = "0.99.0-beta.1"
-DISPLAY = "Recall 0.99 Beta"
+DISPLAY = "EternityX 0.99 Beta"
 SHORTCUTS = {
-    "打开 Recall.command": "open",
+    "打开 EternityX.command": "open",
     "接入客户端.command": "setup",
-    "关闭 Recall.command": "stop",
+    "关闭 EternityX.command": "stop",
     "添加密钥.command": "add-key",
     "复制 API 密钥.command": "copy-api-key",
     "首次设置管理口令.command": "first-password",
@@ -33,8 +33,8 @@ SHORTCUTS = {
 # Reject unknown files even if accidentally staged with git add -f.
 # Only the reviewed README artwork may enter an archive. Do not allow arbitrary screenshots.
 README_ART = {
-    "docs/recall.svg": "5b4db34be2fef47bb70de6ef1627fe1019394e814d33415bf624ab28c5c3bd3c",
-    "docs/recall-studio.png": "7e207348e150853f8e1d4eb9504d89b0b2732f7b6aaa10b339684a19012aaf16",
+    "docs/recall.svg": "ede5e27b7c82a612d6d723604f3cbd5850fe56ea8d11247f25b9bcd3132d73ac",
+    "docs/recall-studio.png": "3babf45540c59eb32da0e3408ba21e57d247657d18c31223dfd016e7543edfc6",
 }
 SPECIAL = {
     *README_ART,
@@ -176,7 +176,7 @@ def package(directory):
         raise FileExistsError(directory)
     with tempfile.TemporaryDirectory(dir=directory.parent) as temp:
         stage = Path(temp)
-        archive = stage / f"Recall-{VERSION}-source.zip"
+        archive = stage / f"EternityX-{VERSION}-source.zip"
         subprocess.run(["git", "archive", "--format=zip", "--prefix=Recall/", "-o", str(archive), revision],
                        cwd=ROOT, check=True)
         with zipfile.ZipFile(archive) as bundle:
@@ -219,4 +219,4 @@ if __name__ == "__main__":
         else:
             package(args.directory.absolute())
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as error:
-        parser.exit(1, f"Recall · {error}\n")
+        parser.exit(1, f"EternityX · {error}\n")

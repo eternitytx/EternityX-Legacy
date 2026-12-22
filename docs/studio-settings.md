@@ -1,4 +1,4 @@
-# Recall Studio 设置与后台控制
+# EternityX Studio 设置与后台控制
 
 按[快速开始](quickstart.md)登录自己的 Studio。下表列出入口和页面片段，例如在当前实例根地址后加 `#settings` 可以打开自动记忆设置。
 

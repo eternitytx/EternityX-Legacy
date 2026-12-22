@@ -55,7 +55,7 @@ class Pairing:
             ident = secrets.token_hex(16)
             code = "rka_once_" + secrets.token_urlsafe(29)
             self.items[ident] = Pending(who, session, label, time.monotonic() + LIFETIME, digest(code))
-            prompt = (f"请按 {base}/connect.md 用一次性授权码 {code} 为当前 Codex 或 Hermes 接入 Recall，"
+            prompt = (f"请按 {base}/connect.md 用一次性授权码 {code} 为当前 Codex 或 Hermes 接入 EternityX（原 Recall），"
                       f"安装包 SHA256 为 {checksum}。只按已授权范围配置自动记忆，向我显示 6 位确认码，"
                       "等待我在原 Studio 确认，完成后验证。不要保存或复述授权码。")
             return dict(pair=ident, prompt=prompt, expires_in=LIFETIME, user=who[1], project=who[0])

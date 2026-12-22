@@ -35,7 +35,7 @@ def main():
         lock.write(instance)
         lock.flush()
         prepare_model.main()
-        print("启动 Recall，按 Control-C 停止。", flush=True)
+        print("启动 EternityX，按 Control-C 停止。", flush=True)
         command = [sys.executable, "-B", str(ROOT / "recall.py"), "serve"]
         service = subprocess.Popen(command, pass_fds=(lock.fileno(),))
         try:
@@ -46,12 +46,12 @@ def main():
                     break
                 time.sleep(0.25)
             else:
-                raise SystemExit("本次 Recall 启动超时。")
+                raise SystemExit("本次 EternityX 启动超时。")
             print("正在打开 Studio。若需重新打开，请再次运行 Start Recall.command。", flush=True)
             studio(launch=True)
             sys.exit(service.wait())
         except KeyboardInterrupt:
-            print("\n正在停止 Recall。")
+            print("\n正在停止 EternityX。")
         finally:
             if service.poll() is None:
                 service.terminate()

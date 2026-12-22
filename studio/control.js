@@ -156,7 +156,7 @@ window.agentConsole = function (initial = "", startSection = "ask") {
     find(".ac-main").innerHTML = { ask: askView, jobs: jobsView, privacy: privacyView, private: privateView }[
       section
     ]();
-    if (state?.config_error) error("云端绑定校验失败，请检查 Recall 服务器 上的加密配置。本地功能仍可用。");
+    if (state?.config_error) error("云端绑定校验失败，请检查 EternityX 服务器上的加密配置。本地功能仍可用。");
     if (section === "ask" && result) showResults();
     if (section === "private") privacyRows();
     if (section==="jobs" && panel) {
@@ -485,8 +485,8 @@ window.agentConsole = function (initial = "", startSection = "ask") {
     const remote=!["localhost","127.0.0.1","[::1]"].includes(location.hostname);
     popup(oauth?"连接 ChatGPT":"接入 API",`<div class="mg-editor">
       ${op==="login"?`<div class="mg-auth">
-        <p>授权后，所选模型的调用会使用你的 ChatGPT 套餐或余额。此操作不会切换 Recall 账号。</p>
-        <label>Recall 服务运行在哪里？
+        <p>授权后，所选模型的调用会使用你的 ChatGPT 套餐或余额。此操作不会切换 EternityX 账号。</p>
+        <label>EternityX 服务运行在哪里？
           <select id="mg-location">
             <option value="local">这台电脑</option>
             <option value="mac" ${remote && /Mac/.test(navigator.platform) && navigator.maxTouchPoints<2?"selected":""}>另一台设备，当前使用 Mac</option>

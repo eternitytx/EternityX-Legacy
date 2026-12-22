@@ -1,4 +1,4 @@
-# Recall 记忆管家
+# EternityX 记忆管家
 
 [Studio 设置](studio-settings.md) · [接入客户端](connectors.md) · [配置或轮换凭据](agent-config.md)
 

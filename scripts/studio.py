@@ -47,5 +47,5 @@ if __name__ == "__main__":
     if sys.argv[1:] == ["--health"]:
         sys.exit(0 if healthy() else 1)
     if not healthy():
-        raise SystemExit("Recall 还未就绪，请先检查服务状态。")
+        raise SystemExit("EternityX 还未就绪，请先检查服务状态。")
     studio()

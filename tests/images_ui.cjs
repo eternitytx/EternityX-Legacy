@@ -402,7 +402,7 @@ async function test(browser, theme, mode, width) {
     await card(first).waitFor();
     await file("upload", Buffer.from(pictures.wide, "base64"));
     await loc("#phUpload button").click();
-    await page.getByText(/已保存到 Recall 服务器/).waitFor();
+    await page.getByText(/已保存到 EternityX 服务器/).waitFor();
     assert.equal(await loc("[role=switch]").getAttribute("aria-checked"), "false");
     assert.equal(last("upload").consent, undefined);
     assert.equal(calls.filter((x) => x.op === "analyze").length, 1);

@@ -16,7 +16,7 @@ CLIENTS = Path.home() / "Library/Application Support/Recall Beta Clients"
 
 def select_path(folder=False):
     prompt = (
-        "选择此 Codex 连接器唯一适用的项目目录" if folder else "选择从 Recall Studio 下载的 recall.json"
+        "选择此 Codex 连接器唯一适用的项目目录" if folder else "选择从 EternityX Studio 下载的 recall.json"
     )
     script = (
         "POSIX path of (choose " + ("folder" if folder else "file") + ' with prompt "' + prompt + '")'

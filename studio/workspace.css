@@ -79,7 +79,7 @@ body #app:has(#shell) {
 }
 #rail .brand {
   width: auto;
-  font-size: 20px;
+  font-size: 18px;
   gap: 9px;
 }
 #rail .brand .mark {
@@ -976,8 +976,8 @@ body.b.light #shell { --accent: #195fc1; --tint: #e4efff; }
   font-weight: 680;
   letter-spacing: -.04em;
 }
-#rail .brand span { font-size: 15px; letter-spacing: -.02em; }
-#rail .ws-brand { padding-inline: 22px 12px; }
+#rail .brand span { font-size: 13px; letter-spacing: -.02em; }
+#rail .ws-brand { padding-inline: 17px 12px; }
 #rail nav button { border-radius: 8px; margin-block: 4px; min-height: 42px; }
 #shell .ws-return { font-size:14px; white-space:nowrap; flex:none; color:var(--accent); }
 #shell .ws-return::before { content:"/"; margin-right:6px; color:var(--sub); }

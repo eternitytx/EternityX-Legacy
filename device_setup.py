@@ -23,7 +23,7 @@ def require(ok):
         raise ValueError("设备安装配置无效或与现有身份冲突。")
 
 
-def read_key(prompt="Recall 设备密钥："):
+def read_key(prompt="EternityX 设备密钥："):
     if sys.stdin.isatty():
         with warnings.catch_warnings():
             warnings.simplefilter("error", getpass.GetPassWarning)
@@ -194,7 +194,7 @@ def main():
         value = read_key("一次性授权码：") if args.pair else read_key()
         launch = install(args, value)
     except (Exception, KeyboardInterrupt, SystemExit):
-        print("Recall 安装未完成，请核对连接、身份、目录权限和已有配置。", file=sys.stderr)
+        print("EternityX 安装未完成，请核对连接、身份、目录权限和已有配置。", file=sys.stderr)
         return 1
     if args.channel == "hermes" and not args.remote:
         print("Hermes 请将 HERMES_HOME 指向 device.json 同目录下的 hermes 子目录。", file=sys.stderr)

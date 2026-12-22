@@ -24,14 +24,16 @@ def guide(base, token):
         dict(url=base, key=token, channel="mcp", program="MCP", agent=""),
         ensure_ascii=False, indent=2,
     )
-    prompt = (f"请按 {base}/connect.md 为当前客户端接入 Recall 远程 MCP，"
+    prompt = (f"请按 {base}/connect.md 为当前客户端接入 EternityX（原 Recall）远程 MCP，"
               "保留已有身份和授权，在本人确认的范围内配置自动记忆并验证，密钥只在本机输入。")
     return dict(prompt=prompt, config=config)
 
 
 def instructions(base):
     """Public, static guidance. Never include a grant, user or workspace."""
-    return f"""# Recall 完整接入
+    return f"""# EternityX · 恒忆
+
+EternityX 原名 Recall。现有 MCP 服务名 `recall`、工具前缀 `recall_` 和本地配置路径保持不变。请沿用已有连接，避免重复安装。
 
 服务地址为 `{base}`，远程 MCP 地址为 `{base}/mcp`。只使用本人确认的域名和设备。回环地址只适用于服务本机。不得将密钥、设备 JSON 或会话内容粘贴到聊天中。
 

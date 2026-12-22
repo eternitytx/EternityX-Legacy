@@ -1,4 +1,4 @@
-![Recall 0.99 Beta](docs/recall.svg)
+![EternityX 0.99 Beta](docs/recall.svg)
 
 <p align="center"><strong>让 Codex、Hermes 和你的 AI 工具共用一份长期记忆。</strong></p>
 <p align="center">
@@ -15,13 +15,15 @@
 >
 > **Hermes**　周五上午 10 点。周四留给外场测试，周五核对离线地图和偏航提醒。
 
-Recall 是一套可自托管的长期记忆服务。两个客户端接入同一身份和项目后，都能查到最新决定。想知道时间是怎么改的？在 Studio 里点「版本」就能回看。
+**EternityX（恒忆，原名 Recall）** 是一套可自托管的长期记忆服务。两个客户端接入同一身份和项目后，都能查到最新决定。想知道时间是怎么改的？在 Studio 里点「版本」就能回看。
 
-![Recall Studio 示例。选中「每周验收时间」，右侧显示周五上午 10 点、记录来源和当前版本 v2。](docs/recall-studio.png)
+![EternityX Studio 示例。选中「每周验收时间」，右侧显示周五上午 10 点、记录来源和当前版本 v2。](docs/recall-studio.png)
 
-*上方为示例对话。截图来自 Recall Studio，使用虚构的松林项目数据。*
+*上方为示例对话。截图来自 EternityX Studio，使用虚构的松林项目数据。*
 
 ## 先在本机跑起来
+
+从 Recall 升级时，请保留原数据目录。启动文件、MCP 服务名 `recall` 和 `RECALL_*` 环境变量沿用原名。
 
 准备一份源码，任选一种方式启动。首次运行会联网下载依赖和约 48 MB 的中文向量模型。**保存、检索和查看历史版本都不需要云端 API 密钥。**
 
@@ -52,7 +54,7 @@ Codex 通过 Streamable HTTP 连接 `/mcp`，本地 Hook 需要本人核对并�
 | [其他 MCP 客户端](docs/connectors.md#mcp) | 按需搜索、读取原文或提交私人草稿。自动触发取决于客户端。 |
 | [自己的应用](docs/http.md) | 通过 HTTP API 集成。跨设备访问请先配置 [HTTPS](docs/https.md)。 |
 
-## Recall 会记住什么？
+## EternityX 会记住什么？
 
 **提问时，先查本地。** 关键词和向量共同检索。普通自动召回最多带入 4 条相关记忆，已识别的冲突暂不注入。你可以随时说「这一轮不要记忆或召回」。
 

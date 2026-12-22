@@ -2068,3 +2068,21 @@ body.login-page .signin-panel {
 #devicePair [hidden], #deviceManager [data-pair-device][hidden] { display: none !important; }
 #devicePair { display: grid; gap: 12px; overflow-wrap: anywhere; }
 #devicePair [data-peer] { unicode-bidi: plaintext; }
+
+.brand .brand-end {
+  font-style: normal;
+  color: var(--accent);
+}
+@supports (background-clip: text) or (-webkit-background-clip: text) {
+  @media (forced-colors: none) {
+    .brand .brand-end {
+      background-image: linear-gradient(100deg, #5941ad, #1c60af 55%, #00706c);
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+    }
+    .dark .brand .brand-end {
+      background-image: linear-gradient(100deg, #c3acff, #98beff 55%, #75dfce);
+    }
+  }
+}

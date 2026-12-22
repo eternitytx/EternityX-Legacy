@@ -1147,16 +1147,7 @@ body.login-page .signin-panel .brand {
   min-width: 0;
   font-size: 20px;
   margin: 0 0 32px;
-  gap: 10px;
-}
-body.login-page .signin-panel .brand span {
-  display: inline;
-}
-body.login-page .signin-panel .brand .mark {
-  display: flex;
-  width: 36px;
-  height: 36px;
-  background: transparent;
+  gap: 5px;
 }
 .signin-panel h1 {
   font-size: 24px;
@@ -2076,15 +2067,21 @@ body.login-page .signin-panel {
   --brand-gold: #ffc452;
   --brand-blue: #83adff;
 }
-.brand .mark { background: transparent; flex: none; }
-.brand .mark svg { width: 100%; height: auto; }
-.brand .wordmark { width: 116px; vertical-align: middle; }
-.brand .wordmark + span { vertical-align: middle; }
-#rail .brand { gap: 4px; }
-#rail .brand .wordmark { width: 112px; }
-@media (min-width: 1021px) {
-  #rail .brand .wordmark + span { display: none; }
+.brand .mark {
+  background: transparent;
+  flex: none;
+  width: 56px;
+  height: 56px;
 }
+.brand .mark svg { width: 100%; height: auto; }
+.brand .mark + div { display: flex; gap: 3px; align-items: center; }
+.brand .wordmark { width: 101px; }
+.brand .studio-script { width: 54px; }
+#rail .brand { gap: 4px; }
+#rail .brand .mark { width: 50px; height: 50px; }
+#rail .brand .mark + div { flex-direction: column; gap: 0; }
+#rail .brand .wordmark { width: 96px; }
+#rail .brand .studio-script { width: 44px; align-self: flex-end; margin: -4px 4px 0 0; }
 @media (forced-colors: active) {
   body .brand, body.dark .brand {
     --brand-ink: CanvasText;

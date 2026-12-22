@@ -35,7 +35,7 @@ SHORTCUTS = {
 BRAND_ART = {
     "docs/recall.svg": "bb99a65d2e8add8ebe089ca2d3913ba1a2e70dc4f64948acfa83b6fb0a95769e",
     "docs/recall-dark.svg": "22cf190d018d0d5e466449960e8263d438eefdec9fbb5b4b4577624bd5cd3436",
-    "docs/recall-studio.png": "9d437b129932d02d0b9f21c96b8e39b41aa8d4be71256e77b8c26c1eb1449186",
+    "docs/recall-studio.png": "2d84d797ddf6c7b246c2559967729672289808e024b812dc847f8d16f4551ce4",
     "studio/day.png": "74da5e85b88c93c277bc7fac70032bf63d5d744dd199ace5802d775ecc89c17e",
     "studio/night.png": "f5d17c1456200479cf8d7a8576075f3414ca47b839b1f78aff7fda1c354afaaf",
 }

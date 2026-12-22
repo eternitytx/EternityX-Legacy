@@ -9,6 +9,7 @@ from memory import stamp
 import private_review
 import review_journal
 from test_agent_pipeline import USAGE
+from test_private_review import with_plan
 import test_astra_decisions
 
 
@@ -30,19 +31,21 @@ class ArchivedRetry(unittest.TestCase):
 
     def deliver(self, action, ground):
         lab = self.lab
-        lab.call.side_effect = lambda _, m, msg: agent_models.Reply(
-            dict(action=action, ground=ground, target="none", **{
-                k: v for ref in json.loads(msg["text"])["claims"]
-                for k, v in ((ref, "intent" if action == "retry" else "ok"), ("U_"+ref, "U1"))}), USAGE, m.model)
+        key = {"retry": "intent", "reject": "conflict"}.get(action, "ok")
+
+        @with_plan
+        def answer(_, model, message):
+            choices = {k: v for ref in json.loads(message["text"])["claims"]
+                       for k, v in ((ref, key), ("U_" + ref, "U1"))}
+            return agent_models.Reply(dict(action=action, ground=ground, target="none", **choices),
+                                      USAGE, model.model)
+
+        lab.call.side_effect = answer
         return draft_review.tick(lab.queue, delivery=(lab.who, self.proof, lab.turns))
 
     def test_requested_appeal_is_pinned_and_one_shot(self):
         lab = self.lab
-        lab.call.side_effect = lambda _, m, msg: agent_models.Reply(
-            dict(action="reject", ground="contradicted", target="none", **{
-                k: v for ref in json.loads(msg["text"])["claims"]
-                for k, v in ((ref, "conflict"), ("U_"+ref, "U1"))}), USAGE, m.model)
-        self.assertTrue(draft_review.tick(lab.queue, delivery=(lab.who, self.proof, lab.turns)))
+        self.assertTrue(self.deliver("reject", "contradicted"))
         with lab.store.db(True) as db:
             prior = review_journal.last(db, lab.who, self.uid)
             self.assertEqual(prior["outcome"], "reject")
@@ -69,12 +72,12 @@ class ArchivedRetry(unittest.TestCase):
             self.assertEqual(draft_review.wanted(db, lab.who, lab.queue, [self.uid]), [self.uid])
         self.assertTrue(self.deliver("accept", "explicit"))
         self.assertFalse(self.deliver("accept", "explicit"))
-        self.assertEqual(lab.call.call_count, 2)
+        self.assertEqual(lab.call.call_count, 4)
         with lab.store.db() as db:
             self.assertEqual([tuple(n) for n in db.execute("SELECT id,status,revision FROM notes")],
                              [(self.uid, "active", 3)])
             self.assertEqual([tuple(r) for r in db.execute(
-                "SELECT state,attempt FROM astra_review_log ORDER BY rowid")],
+                "SELECT state,attempt FROM astra_review_log WHERE lane='draft' ORDER BY rowid")],
                 [("waiting", 0), ("retry", 1), ("final", 2)])
             self.assertEqual(db.execute("SELECT model FROM draft_results WHERE job=?",
                                         (held["job"],)).fetchone()[0], held["model"])
@@ -97,4 +100,4 @@ class ArchivedRetry(unittest.TestCase):
                     finally:
                         db.execute("ROLLBACK TO mismatch")
                         db.execute("RELEASE mismatch")
-        self.assertEqual(lab.call.call_count, 1)
+        self.assertEqual(lab.call.call_count, 2)

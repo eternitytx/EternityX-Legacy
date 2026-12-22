@@ -6,6 +6,8 @@ local disposition needs a separate, explicitly enrolled work item.
 import json
 import time
 
+import review_loop
+import review_verify
 import review_clauses
 import agent_ledger
 import agent_models
@@ -468,7 +470,7 @@ def _merged_context(db, who, queue, source, r, proof, hints):
     return dict(title=target["title"], paragraphs=["\n".join(summaries)], at=latest, same_source=same)
 
 
-def related(db, who, queue, note, proof):
+def related(db, who, queue, note, proof, *, query=None):
     """Rank within the owner's project first, then check each actual disclosure.
 
     The model only sees stable per-request labels. The local binding includes
@@ -492,6 +494,8 @@ def related(db, who, queue, note, proof):
         score = len(words & grams(r["title"] + r["body"]))
         workspace = r["workspace"] == proof["workspace"]
         source = r["sources"] == proof["sources"]
+        if query is not None:
+            return (score, exact, same, source, workspace, r["updated"], r["id"]) if score else None
         if not (exact or same or source or workspace or score >= max(3, len(words) * .18)):
             return None
         return (exact, same, source, workspace, score, r["updated"], r["id"])
@@ -499,7 +503,7 @@ def related(db, who, queue, note, proof):
     branch = learn_store.branch_of(note)
     if branch is None:
         raise PermissionError("项目分支不明确")
-    words = grams(note["title"] + note["body"])
+    words = grams(query if query is not None else note["title"] + note["body"])
     hits = []
     for r in db.execute("""SELECT n.*,json_extract(d.proof,'$.workspace') AS workspace,
             json_extract(d.proof,'$.sources') AS sources FROM notes n
@@ -551,7 +555,7 @@ def related(db, who, queue, note, proof):
         history.append(dict(ref=ref, title=item["title"], text=excerpt, updated=item.get("at", r["updated"]),
                             same_source=item.get("same_source", r["sources"] == proof["sources"])))
         used += len(excerpt)
-        if len(history) == 6:
+        if len(history) == (6 if query is not None else 3):
             break
     return history, refs
 
@@ -664,6 +668,8 @@ def claim(db, who, queue, row, turns):
         hold(db, row, prepared)
         return None
     model, message, _, _ = prepared
+    rounds = agent_policy.read(db, who).rounds
+    message = review_loop.request(message, [], rounds)
     try:
         agent_policy.admit(db, who, row["job"], "astra", model.model, message, destination=model)
     except agent_ledger.BudgetExceeded:
@@ -671,7 +677,7 @@ def claim(db, who, queue, row, turns):
         return None
     db.execute("UPDATE draft_checks SET state='running',changed=? WHERE job=?",
                (time.time_ns(), row["job"]))
-    return prepared
+    return prepared, rounds
 
 
 
@@ -683,12 +689,15 @@ def dispatch(queue, who, row, turns, prepared):
     import private_review_apply
 
     job = row["job"]
+    prepared, rounds = prepared
+    investigation = review_loop.investigate(queue, who, row, turns, prepared, rounds)
+    if investigation is None:
+        return True
+    prepared, steps = investigation
     model, message, refs, note = prepared
 
     def current(db):
-        # The SSH operator reloads the configured destination on each boundary.
-        live = getattr(queue, "refresh_draft_config", lambda: queue)()
-        return plan(db, who, live, row, turns) == prepared
+        return review_loop.current(db, who, queue, row, turns, prepared, steps, rounds)
 
     def check():
         with queue.store.db() as db:
@@ -725,7 +734,13 @@ def dispatch(queue, who, row, turns, prepared):
             if not current(db):
                 hold(db, row, "revoked", actual)
             elif previous and previous == vote["supported"].keys() and action == "accept":
-                hold(db, row, "retry", actual, pointers)
+                # Rechecking unchanged evidence should not schedule another charge.
+                review_verify.unchanged(db, who, note, vote)
+                if not journal.finish(db, job, "partial", model=actual,
+                                      result={"revision": note["revision"]}, reason=pointers):
+                    raise ValueError("复审已失效")
+                db.execute("UPDATE draft_checks SET model=? WHERE job=?", (actual, job))
+                draft_review.finish(db, row, "partial", reason)
             elif previous and (action != "accept" or not previous < vote["supported"].keys()):
                 # Previous clauses remain active. Never rewrite on a no-op or a reversal.
                 hold(db, row, "conflict", actual)
@@ -739,6 +754,7 @@ def dispatch(queue, who, row, turns, prepared):
                     action = "partial" if vote["gaps"] else "accept"
                 else:
                     result = private_review_apply.apply(db, queue.store, who, note, action, target, revision)
+                review_verify.verify(db, who, note, vote, result, action)
                 if not journal.finish(db, job, action, model=actual, result=result, ground=ground, reason=pointers):
                     raise ValueError("任务已结束")
                 db.execute("INSERT INTO astra_dispositions VALUES(?,?,?,?,?,?,?,?,?)",

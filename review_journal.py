@@ -295,3 +295,34 @@ def status(db, who, uid):
                                              result["state"], result["state"]), ""),
                         model=result["returned_model"] or "", related_id="", retryable=retry)
     return None
+
+
+def record_step(db, who, job, index, step, actual):
+    """A closed receipt in its own lane, stripped with other review data."""
+    meta = json.dumps([step["focus"], step["goal"], step["result"]], separators=(",", ":"))
+    inserted = db.execute("""INSERT INTO astra_review_log
+        SELECT ?,project,owner,'investigation',target,revision,grant_hash,evidence,?,
+        'observed',?,?,?,'',0,result_revision,0,? FROM astra_review_log
+        WHERE project=? AND owner=? AND job=? AND lane='draft' AND state='running'""",
+        (f"{job}-plan{index}", index, step["tool"], meta, actual, time.time_ns(), *who, job))
+    if inserted.rowcount != 1:
+        raise ValueError("审核任务已过期")
+
+
+def trace(db, who, uid):
+    row = last(db, who, uid)
+    if not row:
+        return []
+    steps = []
+    for index in range(1, 4):
+        rec = db.execute("""SELECT outcome,reason FROM astra_review_log WHERE project=? AND owner=?
+                AND target=? AND job=? AND lane='investigation' AND grant_hash=? AND evidence=?
+                AND state='observed'""", (*who, uid, f"{row['job']}-plan{index}",
+                                         row["grant_hash"], row["evidence"])).fetchone()
+        if not rec:
+            break
+        focus, _, results = json.loads(rec["reason"])
+        steps.append(dict(tool=rec["outcome"], focus=focus, count=len(results)))
+    if steps and row["state"] == "final":
+        steps.append(dict(tool="verified", focus="", count=1))
+    return steps

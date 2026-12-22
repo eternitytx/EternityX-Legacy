@@ -723,6 +723,16 @@ def history(db, c, notes):
                 info["related_id"] = ""
             if info["state"] == "active":
                 info["state"] = "approved"
+            # Only local step names, ordinal references and counts belong in Studio.
+            steps = []
+            for step in review_journal.trace(db, who, n["id"]):
+                tool, focus, count = step.get("tool"), step.get("focus"), step.get("count")
+                if (tool in ("search_history", "inspect_turn", "decide", "verified")
+                        and isinstance(focus, str) and re.fullmatch(r"(?:C[1-9][0-9]?)?", focus)
+                        and type(count) is int and 0 <= count <= 128):
+                    steps.append(dict(tool=tool, focus=focus, count=count))
+            if steps:
+                info["steps"] = steps
             receipts[n["id"]] = dict(info, id=n["id"], revision=n["revision"])
         items = [*receipts.values(), *(r for r in items if r["id"] not in receipts)]
     return {"delegated": enabled(db, who), "items": items}

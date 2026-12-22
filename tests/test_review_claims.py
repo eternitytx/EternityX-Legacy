@@ -80,3 +80,8 @@ class Claims(unittest.TestCase):
         receipt = harness.status(p)
         self.assertEqual(receipt["state"], "pending", receipt)
         self.assertIn("未取消既有例外", receipt["reason"])
+        with harness.store.db() as db:
+            job = db.execute("SELECT job FROM astra_review_log WHERE target=?", (p["id"],)).fetchone()[0]
+            self.assertEqual([tuple(row) for row in db.execute(
+                "SELECT job,status FROM agent_ledger ORDER BY seq")],
+                [(job + "-plan1", "ok"), (job, "ok")])

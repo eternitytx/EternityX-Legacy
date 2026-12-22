@@ -59,7 +59,7 @@ class Limits(tools.Strict):
         default_factory=lambda: Limit(calls=8, tokens=64000, input_rate=8, output_rate=40)
     )
     task_tokens: int = Field(default=24000, ge=0, le=50000)
-    rounds: int = Field(default=2, ge=1, le=2)
+    rounds: int = Field(default=2, ge=1, le=4)
 
 
 class Overview(tools.Strict):

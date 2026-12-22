@@ -1482,6 +1482,18 @@ function reviewInbox() {
   let selected, lastAction, busy = false, blocked = false;
   const normalized = s => String(s || "").normalize("NFKC").replace(/\s+/g, " ").trim().toLowerCase();
 
+  function reviewSteps(record) {
+    if (!Array.isArray(record?.steps)) return "";
+    return record.steps.map(({tool,focus,count})=>{
+      if (tool==="verified") return "已核对实际记录";
+      if (tool==="decide") return "Astra 判断";
+      if (!["search_history","inspect_turn"].includes(tool)) return "";
+      const label = tool==="search_history" ? "查历史记忆" : "核对原话";
+      const clause = /^C[1-9]\d?$/.test(focus) ? "第"+focus.slice(1)+"项 · " : "";
+      return clause+label+"（匹配 "+count+" 条）";
+    }).filter(Boolean).join(" → ");
+  }
+
   function renderQueue() {
     if (!live() || busy) return;
     const items = store.notes.filter(n => n.owner === store.user && n.scope === "private" && n.status === "draft");
@@ -1499,7 +1511,8 @@ function reviewInbox() {
     const recent=box.querySelector(".ri-auto");
     recent.innerHTML=resolved.length ? `<div class="ri-summary"><b>审核记录 · ${resolved.length}</b>
       <select aria-label="草稿审核记录">${resolved.map((r,i)=>`<option value="${i}">${esc(r.outcome==="partial" ? "部分生效 · 待补证" : r.outcome==="retry" && r.state==="pending" ? "待补证" : labels[r.state] || "待审")}${r.model?" · "+esc(r.model):""}${r.reason?" · "+esc(r.reason):""} · ${esc(noteFor(r.id).title)}</option>`).join("")}</select>
-      <button class="action" data-view>查看依据</button><button class="action" data-undo>撤销处理</button></div>` : "";
+      <button class="action" data-view>查看依据</button><button class="action" data-undo>撤销处理</button></div>
+      <small data-review-steps aria-live="polite"></small>` : "";
     if (resolved.length) {
       const decision=()=>resolved[Number(recent.querySelector("select").value)];
       const chosen=()=>noteFor(decision().id);
@@ -1507,6 +1520,9 @@ function reviewInbox() {
       recent.querySelector("[data-view]").onclick=()=>historyFor(chosen().id);
       const undo = recent.querySelector("[data-undo]");
       function updateAction() {
+        const trace = recent.querySelector("[data-review-steps]");
+        trace.textContent = reviewSteps(decision());
+        trace.hidden = !trace.textContent;
         undo.hidden = !canChange() && !(decision().state==="merged" && decision().related_id && noteFor(decision().related_id));
         undo.textContent = decision().state==="merged" ? "查看合并结果" : !store.decisions?.delegated ? "撤销处理" :
           chosen().record ? "查看档案" : chosen().status==="active" ? "撤销生效" : "恢复生效";
@@ -1558,6 +1574,7 @@ function reviewInbox() {
     const conflict = matches.some(m => normalized(m.title) === title);
     const project = !!n.record;
     const check=records.get(n.id);
+    const steps=reviewSteps(check);
     const reason=check?.reason || ({protected:"涉及权限或重要决定",boundary:"未通过外发范围检查，仅限本人复核",insufficient:"来源对内容的支持不足",
       conflict:"与已有记忆可能重复或冲突",manual:"强模型建议人工复核",failed:"审核未完成，未自动重试",
       stale:"授权、来源或版本已变化",running:"正在审核",queued:"等待审核",budget:"超出审核预算"})[check?.state];
@@ -1565,6 +1582,7 @@ function reviewInbox() {
       <div class="ri-label">${project ? "项目草稿" : esc(kinds[n.kind])} · 仅自己可见 · 尚未生效</div>
       <h3>${esc(n.title)}</h3>
       ${reason ? `<div class="ri-why"><strong>${check.model ? esc(check.model) : "本地检查"} · ${esc(labels[check.state] || "待复核")}</strong>${Number.isInteger(check.count)?" · "+esc(check.count)+" 条来源":""}${check.contextual?" · 已核对原始上下文":""}<p>${esc(reason)}</p></div>` : ""}
+      ${steps ? `<p class="ri-muted">${esc(steps)}</p>` : ""}
       <small>${esc(n.client)} · ${esc(n.owner)} · ${dossierTime(n.updated)} · v${esc(n.revision)}</small>
       <p class="bodycopy">${esc(n.body)}</p>
       ${privateRecord(n) ? `<p>主题 · ${esc(n.record.topic)}　分支 · ${esc(n.record.branch || "未指定")}</p><p>证据 · ${esc(n.record.evidence || "未提供")}</p>` : ""}

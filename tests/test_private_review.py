@@ -12,6 +12,16 @@ from test_agent_pipeline import USAGE
 import test_astra_decisions
 
 
+def with_plan(decide):
+    """Exercise the same structured planning request as the live worker."""
+    def reply(provider, model, message):
+        if "tool" in message["brain_schema"]["properties"]:
+            plan = dict(tool="inspect_turn", focus="C1", goal="support")
+            return agent_models.Reply(plan, USAGE, model.model)
+        return decide(provider, model, message)
+    return reply
+
+
 class Review(unittest.TestCase):
     def setUp(self):
         self.lab = lab = test_astra_decisions.Delegation()
@@ -32,6 +42,7 @@ class Review(unittest.TestCase):
             db.execute("UPDATE astra_review_log SET ready=0 WHERE state='retry'")
 
     def vote(self, action, ground, target="none", **votes):
+        @with_plan
         def reply(_, model, message):
             self.context = json.loads(message["text"])
             choices = {}
@@ -60,10 +71,12 @@ class Review(unittest.TestCase):
         self.assertEqual(self.status(p)["state"], "active")
         self.assertTrue(self.status(p)["model"])
         self.assertFalse(self.deliver(p))
-        self.assertEqual(self.lab.call.call_count, 2)
+        self.assertEqual(self.lab.call.call_count, 3)
+        self.assertEqual(["tool" in call.args[2]["brain_schema"]["properties"]
+                          for call in self.lab.call.call_args_list], [True, True, False])
         with self.store.db() as db:
             self.assertEqual([r[0] for r in db.execute("SELECT status FROM agent_ledger ORDER BY seq")],
-                             ["error", "ok"])
+                             ["error", "ok", "ok"])
             self.assertNotIn(self.lab.turns[0]["text"], str([tuple(r) for r in db.execute(
                 "SELECT * FROM astra_review_log")]))
             self.assertEqual(tuple(db.execute("SELECT scope,status,revision FROM notes").fetchone()),
@@ -102,6 +115,7 @@ class Review(unittest.TestCase):
     def test_unknown_reference_and_revoke(self):
         self.assertIsNone(private_review.verdict(dict(action="merge",ground="extension",target="R9"), {}))
         p = self.lab.receipt()
+        @with_plan
         def withdrawn(_, model, message):
             with self.store.db(True) as db:
                 draft_review.configure(db,self.who,self.lab.queue,False)

@@ -7,6 +7,7 @@ import json
 import logging
 import time
 
+import agent_cycle
 import agent_ledger
 import agent_models as models
 import agent_policy as limits
@@ -303,11 +304,14 @@ def batch(queue):
         if reply.actual not in models.VERSIONS[provider]:
             raise models.CallError("mismatch", usage=usage)
         actual = reply.actual
-        item = brain_protocol.validate(job["step"], reply.item, _rows(cards))
-        if job["step"] == "plan" and item["action"] not in msg["brain_schema"]["properties"]["action"]["enum"]:
-            raise ValueError("未授权的委派")
-        if job["step"] == "plan" and item["action"] == "expand":
-            expanded = _expand(queue, who, job, item)
+        if job["step"] == "plan":
+            def route(plan):
+                return plan, _expand(queue, who, job, plan) if plan["action"] == "expand" else None
+            item, expanded = agent_cycle.step(msg, reply.item,
+                lambda value: brain_protocol.validate("plan", value, _rows(cards)),
+                dict.fromkeys(("expand", "delegate", "decide", "stop"), route), key="action")
+        else:
+            item = brain_protocol.validate(job["step"], reply.item, _rows(cards))
         status, reason = "ok", ""
     except models.CallError as exc:
         usage = exc.usage

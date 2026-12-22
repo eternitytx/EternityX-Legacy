@@ -10,6 +10,7 @@ import private_review
 import review_journal
 import test_astra_decisions
 from test_agent_pipeline import USAGE
+from test_private_review import with_plan
 
 
 class MergedHistory(unittest.TestCase):
@@ -33,6 +34,7 @@ class MergedHistory(unittest.TestCase):
     def vote(self, p, action, ground, ref="R1"):
         lab = self.lab
 
+        @with_plan
         def answer(_, model, msg):
             self.history = json.loads(msg["text"])["history"]
             return agent_models.Reply(dict(action=action, ground=ground, target=ref, **{
@@ -119,11 +121,11 @@ class MergedHistory(unittest.TestCase):
                  (base["id"],)),
                 ("UPDATE draft_checks SET proof=json_set(proof,'$.workspace',?) WHERE note=?",
                  ("b" * 16, extra["id"])),
-                ("UPDATE astra_review_log SET owner='other' WHERE target=?", (extra["id"],)),
+                ("UPDATE astra_review_log SET owner='other' WHERE lane='draft' AND target=?", (extra["id"],)),
                 ("UPDATE memory_events SET batch='' WHERE action='merge'", ()),
                 ("UPDATE memory_events SET source='studio',action='edit',client=? WHERE action='merge'",
                  (lab.writer["id"],)),
-                ("DELETE FROM astra_review_log WHERE target=?", (base["id"],)),
+                ("DELETE FROM astra_review_log WHERE lane='draft' AND target=?", (base["id"],)),
                 ("DELETE FROM draft_checks WHERE note=?", (extra["id"],)),
                 ("UPDATE revisions SET record=json_set(record,'$.body','edited') WHERE revision=2 AND note=?",
                  (base["id"],)),

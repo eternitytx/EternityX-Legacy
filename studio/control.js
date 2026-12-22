@@ -403,7 +403,7 @@ window.agentConsole = function (initial = "", startSection = "ask") {
     <p class="ac-light">用量按北京时间零点重置。启用限额时，次数或 Token 设为 0 会阻止该模型的新请求。</p>
     <div class="ac-grid ac-cards">${Object.keys(channels).map(usageCard).join("")}</div>
     <p class="ac-light">单价单位为美元 / 百万 Token。按当前单价和近 7 天已返回的用量估算，未区分缓存和折扣。实际费用以供应商账单为准。</p>
-    <div class="ac-grid">${numeric("单次任务 Token 上限", "task", state.limits.task_tokens, 0, 50000)}${picker("rounds", "单次最多调用", { 1: "1 次 · 不继续升级", 2: "2 次 · 每家最多一次" }, state.limits.rounds)}</div>
+    <div class="ac-grid">${numeric("单次任务 Token 上限", "task", state.limits.task_tokens, 0, 50000)}${picker("rounds", "单次最多调用", { 1: "1 次 · 不继续升级", 2: "2 次 · 可调查一次", 3: "3 次 · 可调查两次", 4: "4 次 · 可调查三次" }, state.limits.rounds)}</div>
     <small>后台任务也受限额约束。发送前按最大用量预留，未返回用量时保留当日额度。</small></div></section>
     <div class="ac-between"><small class="ac-ok" role="status"></small><button type="submit" class="primary">保存预算</button></div>
     </form>`;

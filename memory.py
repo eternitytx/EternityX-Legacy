@@ -443,7 +443,25 @@ class Store:
             if dossier.lookup(db, existing["id"], existing["revision"]) != meta:
                 raise ValueError("事件的项目记录不一致")
             if (existing["title"], existing["body"]) != (title, body):
-                raise ValueError("事件已处理，内容不一致")
+                # A partial decision changes both indexed fields. Only the
+                # originating writer may replay the exact initial submission.
+                if (meta or not c["private"] or c["access"] != "write" or existing["scope"] != "private"
+                        or existing["status"] != "active" or not memory_events._has(db, "astra_review_log")
+                        or not db.execute("""SELECT 1 FROM revisions r JOIN memory_events e
+                            ON e.note=r.note AND e.revision=r.revision
+                            JOIN astra_review_log j ON j.project=e.project AND j.owner=e.owner AND j.target=r.note
+                            WHERE r.note=? AND r.revision=1 AND e.source='writer' AND e.client=?
+                            AND e.scope='private' AND e.status='draft' AND e.action='create'
+                            AND json_extract(r.record,'$.title')=? AND json_extract(r.record,'$.body')=?
+                            AND j.lane='draft' AND j.state='final'
+                            AND (j.outcome='partial' OR (j.outcome='accept' AND EXISTS(
+                                SELECT 1 FROM astra_review_log p WHERE p.project=j.project
+                                  AND p.owner=j.owner AND p.target=j.target AND p.lane=j.lane
+                                  AND p.grant_hash=j.grant_hash AND p.result_revision=j.revision
+                                  AND p.state='final' AND p.outcome='partial')))
+                            AND j.model<>'' AND j.result_revision=?""",
+                            (existing["id"], c["id"], title, body, existing["revision"])).fetchone()):
+                    raise ValueError("事件已处理，内容不一致")
             if not c["private"] and existing["scope"] != "shared":
                 raise PermissionError("无权访问")
         return existing

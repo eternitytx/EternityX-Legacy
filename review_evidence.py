@@ -59,12 +59,14 @@ def _project_allowed(db, who, note, topic, turns, archived):
     import managed_evidence
     from ranking import normalize
 
-    if managed_evidence.has_brief(db, who, note, draft=True, archived=archived):
+    if managed_evidence.has_brief(db, who, note, draft=note['status'] != 'active', archived=archived):
         return False
     # A source turn can mention a second project not named in the summary.
     # A global licence cannot override a project's own grant or exclusion.
     fields = ["".join(normalize(x).split()) for x in
               (topic, *(t["text"] for t in turns), *(t.get("question", "") for t in turns))]
+    if note["status"] == "active":
+        fields.extend("".join(normalize(note[k]).split()) for k in ("title", "body"))
     for (name,) in db.execute("SELECT topic FROM project_briefs WHERE project=? AND owner=?", who):
         if any("".join(normalize(name).split()) in value for value in fields):
             return False
@@ -98,7 +100,9 @@ def prepare(db, who, queue, row, turns=None):
     if ((row["project"], row["owner"]) != who or row["note"] != proof["id"]):
         return stale
     delegated = draft_review.delegated(db, who, queue)
-    archived = proof.get("archive") in (2, 3)
+    archived = proof.get("archive") in (2, 3, 4)
+    if "continuation" in proof and not delegated:
+        return stale
     if "archive" in proof and (not archived or not delegated):
         return stale
     n = draft_review.current(db, who, proof)

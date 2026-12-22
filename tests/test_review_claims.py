@@ -38,7 +38,7 @@ class Claims(unittest.TestCase):
             self.assertEqual(db.execute("SELECT status FROM notes WHERE id=?", (p["id"],)).fetchone()[0], "draft")
         self.assertFalse(harness.deliver(p))
 
-    def test_invalid_then_bound_rejection(self):
+    def test_invalid_then_partial_then_completion(self):
         harness = test_private_review.Review()
         self.addCleanup(harness.doCleanups)
         harness.setUp()
@@ -47,12 +47,36 @@ class Claims(unittest.TestCase):
         self.assertTrue(harness.deliver(p))
         self.assertTrue(harness.status(p)["retryable"])
         harness.allow_retry()
-        harness.vote("reject", "exception:U1", "C4")
+        harness.vote("accept", "explicit", C3="exception")
         self.assertTrue(harness.deliver(p))
         receipt = harness.status(p)
-        self.assertEqual(receipt["state"], "archived")
-        for part in ("所有项目不再复核", "原话第1条", "未取消既有例外"):
+        self.assertEqual(receipt["state"], "active", receipt)
+        self.assertEqual(receipt["outcome"], "partial")
+        for part in ("所有项目不再复核", "原话1", "未取消既有例外"):
             self.assertIn(part, receipt["reason"])
         with harness.store.db() as db:
             for table in ("astra_review_log","draft_results"):
                 self.assertNotIn("所有项目不再复核", str(list(map(tuple, db.execute("SELECT reason FROM "+table)))))
+        import review_journal
+        with harness.store.db(True) as db:
+            uid = p["id"]
+            self.assertNotIn("不再复核", db.execute("SELECT body FROM notes WHERE id=?", (uid,)).fetchone()[0])
+            prior = review_journal.last(db, harness.who, uid)
+            self.assertTrue(private_review.request_recheck(db, harness.who, harness.lab.queue, uid, prior["job"]))
+        harness.vote("accept", "explicit")
+        self.assertTrue(harness.deliver(p))
+        self.assertEqual(harness.status(p)["outcome"], "accept", harness.status(p))
+        with harness.store.db() as db:
+            self.assertEqual(db.execute("SELECT count(*) FROM notes").fetchone()[0], 1)
+            self.assertIn("不再复核", db.execute("SELECT body FROM notes WHERE id=?", (uid,)).fetchone()[0])
+
+    def test_missing_evidence_is_specific(self):
+        harness = test_private_review.Review()
+        self.addCleanup(harness.doCleanups)
+        harness.setUp()
+        p = harness.lab.receipt(body="周报按项目分类。今后无需复核。")
+        harness.vote("retry", "uncertain", C1="absent", C2="time", C3="exception")
+        self.assertTrue(harness.deliver(p))
+        receipt = harness.status(p)
+        self.assertEqual(receipt["state"], "pending", receipt)
+        self.assertIn("未取消既有例外", receipt["reason"])

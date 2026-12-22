@@ -103,6 +103,53 @@ def _explained(db, who, uid, reason):
     return match[0] + "「" + excerpt + "」" + reason[match.end():]
 
 
+def pointers(vote):
+    # Only bounded vocabulary and local ordinals. No model prose or quoted text.
+    return "v1/" + json.dumps([vote["supported"], vote["gaps"]], separators=(",", ":"))
+
+
+def partial(db, who, uid, revision):
+    row = db.execute("""SELECT * FROM astra_review_log WHERE project=? AND owner=?
+        AND lane='draft' AND target=? AND result_revision=? AND state='final'
+        AND outcome='partial' AND grant_hash=? AND model<>'' ORDER BY changed DESC LIMIT 1""",
+        (*who, uid, revision, epoch(db, who))).fetchone()
+    return row
+
+
+def _details(db, who, uid, row):
+    import file_guard
+    import review_clauses
+    import review_evidence
+    from adapters.recall.drafts import safe
+    supported, gaps = json.loads(row["reason"][3:])
+    saved = db.execute("""SELECT r.record FROM notes n JOIN revisions r ON n.id=r.note AND r.revision=1
+        WHERE n.project=? AND n.owner=? AND n.id=? AND n.scope='private'
+        AND NOT EXISTS(SELECT 1 FROM agent_private WHERE note=n.id)""", (*who, uid)).fetchone()
+    parts = {}
+    if saved:
+        note = json.loads(saved[0])
+        if not file_guard.known(note["body"]) and review_evidence.summary_safe(note):
+            parts = review_clauses.claims(note["body"])
+    prefix = ("拒绝。" if row["outcome"] == "reject" else
+              ("已采纳第" + "、".join(k[1:] for k in supported) + "项。" if supported else "") + "待补证。")
+    lines = []
+    for ref, value in gaps.items():
+        key, source = value.split(":")
+        text = parts.get(ref, "").strip().rstrip("，,。！？；;!?")
+        excerpt = ""
+        if (len(parts) > 1 and text and text.isprintable() and safe(text) and not file_guard.known(text)):
+            limit = min(38, 110 // len(gaps))
+            excerpt = "「" + text[:limit] + ("…" if len(text) > limit else "") + "」"
+        where = "" if source == "U0" else "据原话" + source[1:] + "，"
+        lines.append((ref[1:], excerpt, where, GAPS[key]))
+    for quotes, sources in ((True, True), (True, False), (False, False)):
+        info = prefix + "".join(f"第{i}项{q if quotes else ''}，{w if sources else ''}{g}。"
+                                for i, q, w, g in lines)
+        if len(info) <= 512 and safe(info):
+            return info
+    return "逐项审核结果请在私人审核记录中核对。"
+
+
 def has(db):
     return bool(db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='astra_review_log'").fetchone())
 
@@ -156,7 +203,7 @@ def finish(db, job, code, *, model="", result=None, ground="", reason=""):
     result = result or {}
     now = time.time_ns()
     if result:
-        state, reason, ready = "final", reason if code == "reject" and reason else GROUNDS[ground], 0
+        state, reason, ready = "final", reason if code in ("reject", "partial") and reason else GROUNDS[ground], 0
     elif code in ("protected", "revoked"):
         state, reason, ready = "blocked", WAIT[code], 0
     elif code in ("uncertain", "interrupted"):
@@ -165,7 +212,9 @@ def finish(db, job, code, *, model="", result=None, ground="", reason=""):
         # Never spin on empty credit or reuse a charge. The next authorized
         # source delivery will bring fresh context, not a stored conversation.
         delay = max(1800 if code == "budget" else 0, min(21600, 60 * 2**min(row["attempt"]-1, 9)))
-        state, reason, ready = "retry", WAIT[code], now + delay * 10**9
+        state, ready = "retry", now + delay * 10**9
+        if code != "retry" or not reason.startswith("v1/"):
+            reason = WAIT[code]
     db.execute("""UPDATE astra_review_log SET state=?,outcome=?,reason=?,model=?,
         related_id=?,related_revision=?,result_revision=?,ready=?,changed=? WHERE job=?""",
         (state, code, reason, model, result.get("related_id", ""), result.get("related_revision", 0),
@@ -216,10 +265,23 @@ def status(db, who, uid):
         else:
             public = "failed" if state in ("retry", "blocked", "reconcile") else "pending"
         reason = row["reason"]
-        if state == "final" and row["outcome"] == "reject":
+        if reason.startswith("v1/"):
+            if row["outcome"] == "retry":
+                public = "pending"
+            reason = _details(db, who, uid, row)
+        elif row["outcome"] == "evidence" or (state == "waiting" and not row["outcome"]):
+            reason = "缺少与这条草稿对应的原始回执及本人原话。需核对提交账号、项目、对话时间和原文，确认要求及适用范围。"
+        elif state == "final" and row["outcome"] == "reject":
             reason = _explained(db, who, uid, reason)
+        if note["status"] == "active" and state != "final":
+            previous = partial(db, who, uid, note["revision"])
+            if previous:
+                return dict(state="active", outcome="partial", model=previous["model"],
+                            reason=reason if row["reason"].startswith("v1/") else
+                            (_details(db, who, uid, previous) + " " + reason)[:512],
+                            related_id="", retryable=state in ("waiting", "retry"))
         return dict(state=public, outcome=row["outcome"], reason=reason,
-                    model=row["model"], related_id=linked, retryable=state in ("retry", "waiting"))
+                    model=row["model"], related_id=linked, retryable=row["outcome"] == "partial" or state in ("retry", "waiting"))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='draft_checks'").fetchone():
         result = db.execute("""SELECT d.state,l.model AS requested,s.returned_model FROM draft_checks d
             LEFT JOIN agent_ledger l ON l.job=d.job AND l.project=d.project AND l.owner=d.owner

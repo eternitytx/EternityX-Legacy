@@ -6,6 +6,7 @@ local disposition needs a separate, explicitly enrolled work item.
 import json
 import time
 
+import review_clauses
 import agent_ledger
 import agent_models
 import agent_policy
@@ -108,7 +109,7 @@ def _rejected(db, who, uid, *, enroll=False):
         JOIN agent_ledger l ON l.project=j.project AND l.owner=j.owner AND l.job=j.job
         JOIN agent_dispatch s ON s.job=l.job AND s.provider=l.provider
         WHERE n.project=? AND n.owner=? AND n.id=? AND n.scope='private' AND n.status='archived'
-          AND n.revision IN (2,3) AND n.related='[]' AND j.result_revision=n.revision
+          AND n.revision IN (2,3,4) AND n.related='[]' AND j.result_revision=n.revision
           AND j.revision=n.revision-1 AND j.state='final' AND j.outcome='reject'
           AND j.lane='draft' AND a.lane='draft' AND j.grant_hash=? AND j.evidence<>''
           AND l.provider='astra' AND l.status='ok' AND s.returned_model=j.model AND j.model<>''
@@ -142,8 +143,16 @@ def _rejected(db, who, uid, *, enroll=False):
         return False
     first = json.loads(saved[0])
     for rev in range(2, row["revision"] + 1):
-        final = rev == row["revision"]
         event = memory_events.lookup(db, who, uid, rev)
+        final = rev == row["revision"] or rev > 2 or (event and event["action"] == "reject")
+        if final and rev != row["revision"] and not db.execute("""
+            SELECT 1 FROM astra_review_log j JOIN astra_dispositions a
+              ON a.job=j.job AND a.model=j.model AND a.outcome=j.outcome AND a.target=j.target
+            WHERE j.project=? AND j.owner=? AND j.target=? AND j.lane='draft'
+              AND j.state='final' AND j.outcome='reject' AND j.revision=? AND j.result_revision=?
+              AND j.evidence=? AND j.grant_hash=? AND j.model<>''""",
+            (*who, uid, rev-1, rev, row["prior_evidence"], journal.epoch(db, who))).fetchone():
+            return False
         revrow = db.execute("SELECT actor,record FROM revisions WHERE note=? AND revision=?", (uid, rev)).fetchone()
         if (not revrow or revrow["actor"] != ("Recall Astra 终审" if final else "Recall 本地终审")
                 or not event or event["source"] != "system" or event["scope"] != "private"
@@ -170,6 +179,11 @@ def request_recheck(db, who, queue, uid, previous):
     if prior["state"] == "final" and prior["outcome"] == "reject":
         if not _rejected(db, who, uid, enroll=True):
             return False
+    elif prior["state"] == "final" and prior["outcome"] == "partial":
+        if not journal.partial(db, who, uid, prior["result_revision"]):
+            return False
+    elif prior["state"] == "retry" and prior["outcome"] == "retry":
+        return uid in draft_review.wanted(db, who, queue, [uid])
     elif not (prior["state"] == "blocked" and prior["outcome"] == "protected"
               and prior["result_revision"] == 2 and _original(db, who, uid)):
         return False
@@ -188,6 +202,9 @@ def eligible(db, who, n, *, enroll=False):
     appeal = False
     if enroll:
         if prior or not _original(db, who, uid):
+            return False
+    elif n["status"] == "active":
+        if not prior or not journal.partial(db, who, uid, n["revision"]):
             return False
     elif n["status"] == "archived":
         appeal = _rejected(db, who, uid)
@@ -215,7 +232,9 @@ def attach(db, who, queue, proof):
     existing = db.execute("SELECT * FROM draft_checks WHERE project=? AND owner=? AND note=?",
                           (*who, uid)).fetchone()
     latest = journal.last(db, who, uid)
-    if latest and latest["revision"] in (2, 3):
+    if latest and journal.partial(db, who, uid, latest["revision"]):
+        proof = dict(proof, continuation=latest["revision"])
+    elif latest and latest["revision"] in (2, 3, 4):
         proof = dict(proof, archive=latest["revision"])
     if not draft_review.current(db, who, proof):
         return None
@@ -487,6 +506,8 @@ def related(db, who, queue, note, proof):
             LEFT JOIN draft_checks d ON d.note=n.id AND d.project=n.project AND d.owner=n.owner
               AND d.state='approved' AND json_valid(d.proof)
             WHERE n.project=? AND n.owner=? AND n.status='active' AND n.scope='private'""", who):
+        if r["id"] == note["id"]:
+            continue
         if learn_store.branch_of(r) != branch or (r["workspace"] and r["workspace"] != proof["workspace"]):
             continue
         weight = rank(r)
@@ -557,7 +578,14 @@ def plan(db, who, queue, row, turns):
         return "revoked"
     history, refs = related(db, who, queue, note, proof)
     context.update(kind=note["kind"], history=history, latest_source=proof["at"])
-    return model, review_message(context, refs), refs, dict(note)
+    if "continuation" in proof:
+        prior = journal.partial(db, who, live["note"], note["revision"])
+        if not prior or prior["evidence"] != _proof_key(proof):
+            return "revoked"
+        context["previously_supported"] = list(json.loads(prior["reason"][3:])[0])
+        note = db.execute("SELECT * FROM notes WHERE id=? AND project=? AND owner=?",
+                          (live["note"], *who)).fetchone()
+    return model, review_clauses.build(context, refs), refs, dict(note)
 
 
 def review_message(context, refs):
@@ -614,9 +642,9 @@ def validated_vote(item, refs, message):
     return "reject", ground, ("", 0), reason
 
 
-def hold(db, row, code, model=""):
+def hold(db, row, code, model="", reason=""):
     import draft_review
-    if journal.finish(db, row["job"], code, model=model):
+    if journal.finish(db, row["job"], code, model=model, reason=reason):
         state = {"budget": "budget", "protected": "boundary", "revoked": "stale",
                  "evidence": "insufficient"}.get(code, "failed")
         db.execute("UPDATE draft_checks SET model=? WHERE job=?", (model, row["job"]))
@@ -626,7 +654,7 @@ def hold(db, row, code, model=""):
 def claim(db, who, queue, row, turns):
     """Hold the writer only for the job claim and charge reservation."""
     proof = json.loads(row["proof"])
-    journal.start(db, who, row["note"], proof.get("archive", 1), row["job"],
+    journal.start(db, who, row["note"], proof.get("continuation", proof.get("archive", 1)), row["job"],
                   evidence=_proof_key(proof))
     try:
         prepared = plan(db, who, queue, row, turns)
@@ -676,7 +704,7 @@ def dispatch(queue, who, row, turns, prepared):
             hold(db, row, trace.get("hold", "revoked"))
             return True
         item, usage, actual, elapsed = response
-        vote = validated_vote(item, refs, message)
+        vote = review_clauses.parse(item, refs, message)
         actual = actual if actual in agent_models.versions(model.model) else ""
         reserved = db.execute("""SELECT 1 FROM agent_ledger WHERE project=? AND owner=?
             AND job=? AND provider='astra' AND status='running'""", (*who, job)).fetchone()
@@ -688,21 +716,35 @@ def dispatch(queue, who, row, turns, prepared):
         if not vote:
             hold(db, row, trace.get("hold", "invalid" if actual else "unavailable"), actual)
             return True
-        action, ground, (target, revision), reason = vote
+        action, ground, reason = vote["action"], vote["ground"], vote["reason"]
+        target, revision = vote["target"]
+        pointers = journal.pointers(vote) if vote["gaps"] else ""
+        previous = set(json.loads(message["text"]).get("previously_supported", []))
         db.execute("SAVEPOINT private_vote")
         try:
             if not current(db):
                 hold(db, row, "revoked", actual)
+            elif previous and previous == vote["supported"].keys() and action == "accept":
+                hold(db, row, "retry", actual, pointers)
+            elif previous and (action != "accept" or not previous < vote["supported"].keys()):
+                # Previous clauses remain active. Never rewrite on a no-op or a reversal.
+                hold(db, row, "conflict", actual)
             elif action == "retry":
-                hold(db, row, "retry", actual)
+                hold(db, row, "retry", actual, pointers)
             else:
-                result = private_review_apply.apply(db, queue.store, who, note, action, target, revision)
-                if not journal.finish(db, job, action, model=actual, result=result, ground=ground, reason=reason):
+                if previous or (action == "accept" and vote["gaps"]):
+                    result = private_review_apply.apply_partial(
+                        db, queue.store, who, note, vote["body"], supported=vote["supported"],
+                        previous_body=note["body"] if previous else None)
+                    action = "partial" if vote["gaps"] else "accept"
+                else:
+                    result = private_review_apply.apply(db, queue.store, who, note, action, target, revision)
+                if not journal.finish(db, job, action, model=actual, result=result, ground=ground, reason=pointers):
                     raise ValueError("任务已结束")
                 db.execute("INSERT INTO astra_dispositions VALUES(?,?,?,?,?,?,?,?,?)",
                            (*who, "draft", row["note"], note["revision"], action, actual, job, time.time_ns()))
                 db.execute("UPDATE draft_checks SET model=? WHERE job=?", (actual, job))
-                state = ("approved" if action in ("accept", "replace")
+                state = ("partial" if action == "partial" else "approved" if action in ("accept", "replace")
                          else "duplicate" if action == "duplicate" else "declined")
                 draft_review.finish(db, row, state, reason)
                 keeper_state.record(db, who, "私人记忆终审", "Astra · " + reason)

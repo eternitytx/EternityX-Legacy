@@ -4,6 +4,7 @@ The scheduler revalidates the model, consent, source evidence and complete offer
 reference set first. A failed precondition here is a conflict, never a local vote.
 No provider text is accepted as replacement content, an identity or a grant.
 """
+from contextlib import contextmanager
 from datetime import datetime
 import json
 import time
@@ -113,7 +114,7 @@ def _writer(db, who, event):
 
 def _source(db, who, row):
     status = row["status"]
-    _require((status, row["revision"]) in (("draft", 1), ("archived", 2), ("archived", 3)))
+    _require((status, row["revision"]) in (("draft", 1), ("archived", 2), ("archived", 3), ("archived", 4)))
     note, record, event = _head(db, who, row["id"], row["revision"], status)
     _require(all(k in row and row[k] == v for k, v in note.items()))
     if status == "archived" and event["action"] == "reject":
@@ -233,15 +234,18 @@ def _write(db, store, actor, note, record, status, *, link="", action=None):
     return updated["revision"]
 
 
-def apply(db, store, who, row, decision, related_id="", related_revision=0):
-    """The surrounding write transaction also owns the model and audit receipts."""
-    _require(db.in_transaction and type(decision) is str and decision in DECISIONS)
+@contextmanager
+def _transaction(db, who):
+    _require(db.in_transaction)
+    if memory_events._has(db, "automation_holds"):
+        import automation_hold
+        _require(not automation_hold.suspended(db, who) and not automation_hold.daily_paused(db, who))
     # A scheduler can catch a write error and commit a retry receipt without
     # committing half of a pair of revisions or their indexes and events.
     db.execute("SAVEPOINT private_review_apply")
     try:
         with file_guard.local_scan():
-            return _apply(db, store, who, dict(row), decision, related_id, related_revision)
+            yield
     except BaseException:
         db.execute("ROLLBACK TO private_review_apply")
         raise
@@ -249,11 +253,77 @@ def apply(db, store, who, row, decision, related_id="", related_revision=0):
         db.execute("RELEASE private_review_apply")
 
 
+def apply(db, store, who, row, decision, related_id="", related_revision=0):
+    """The surrounding write transaction also owns the model and audit receipts."""
+    _require(type(decision) is str and decision in DECISIONS)
+    with _transaction(db, who):
+        return _apply(db, store, who, dict(row), decision, related_id, related_revision)
+
+
+def _continuation(db, who, row, previous_body, grant):
+    """A later delivery can only extend the untouched result of this grant."""
+    uid, rev = row["id"], row["revision"]
+    note, record, event = _head(db, who, uid, rev, "active")
+    _require(not record and all(row.get(k) == v for k, v in note.items())
+             and note["body"] == previous_body and event["source"] == "system"
+             and event["action"] in ("confirm", "restore", "merge")
+             and not evolution.auto_locked(db, who, uid, rev)
+             and managed_evidence.weights(db, who).get(uid, 1) > 0)
+    _require(db.execute("""SELECT 1 FROM astra_review_log WHERE project=? AND owner=?
+        AND target=? AND lane='draft' AND revision=? AND result_revision=?
+        AND state='final' AND outcome='partial' AND model<>'' AND grant_hash=?""",
+        (*who, uid, rev - 1, rev, grant)).fetchone())
+    origin = memory_events.lookup(db, who, uid, 1)
+    _writer(db, who, origin)
+    _require(origin["status"] == "draft" and origin["action"] == "create" and event["batch"] == origin["id"])
+    saved = db.execute("SELECT record FROM revisions WHERE note=? AND revision=1", (uid,)).fetchone()
+    _require(saved and not dossier.lookup(db, uid, 1))
+    original = json.loads(saved[0])
+    _require(original["status"] == "draft" and original["revision"] == 1
+             and dict(original, revision=rev, status="active", updated=note["updated"],
+                      title=note["title"], body=previous_body) == note)
+    return original, origin
+
+
+def apply_partial(db, store, who, row, body, *, supported, previous_body=None):
+    """Publish only validated original clauses. Never index a pending title."""
+    import review_clauses
+    import review_evidence
+    import review_journal as journal
+
+    with _transaction(db, who):
+        row = dict(row)
+        grant = journal.epoch(db, who)
+        _require(grant and type(body) is str and body.strip() and len(body) <= 4000)
+        if previous_body is None:
+            original, record, origin = _source(db, who, row)
+            _require(not record and body != original["body"])
+        else:
+            original, origin = _continuation(db, who, row, previous_body, grant)
+        _require(review_evidence.summary_safe(original))
+        _require(row["related"] == "[]")
+        _clean(original, None)
+        text = original["body"]
+        _require(review_clauses.reconstruct(text, supported) == body)
+        if previous_body is not None and body != text:
+            lines = iter(body.split("\n"))
+            _require(all(line in lines for line in previous_body.split("\n")))
+        note = dict(original if previous_body is None else row, title=body.splitlines()[0][:80], body=body)
+        _require(note["title"].strip() and not secret(note["title"] + " " + body)
+                 and review_evidence.summary_safe(note))
+        _clean(note, None)
+        _available(db, who, note, None, note["id"])
+        revision = note["revision"]
+        if body != previous_body:
+            actor = dict(project=who[0], user=who[1], access="studio", private=1,
+                         client="Recall Astra 终审", batch=origin["id"])
+            revision = _write(db, store, actor, note, None, "active",
+                              action="merge" if previous_body is not None else None)
+        return dict(outcome="partial", related_id="", revision=revision, related_revision=0)
+
+
 def _apply(db, store, who, row, decision, related_id, related_revision):
     _require(type(related_id) is str and type(related_revision) is int)
-    if memory_events._has(db, "automation_holds"):
-        import automation_hold
-        _require(not automation_hold.suspended(db, who) and not automation_hold.daily_paused(db, who))
     source, record, origin = _source(db, who, row)
     actor = dict(project=who[0], user=who[1], access="studio", private=1,
                  client="Recall Astra 终审", batch=origin["id"])

@@ -31,6 +31,7 @@ END;
 """ + review_journal.SCHEMA
 
 REASONS = {
+    "partial": "部分生效，其余分句待补证。",
     "accept": "有依据且值得长期保留",
     "duplicate": "已有相同记忆",
     "conflict": "保留已有版本",

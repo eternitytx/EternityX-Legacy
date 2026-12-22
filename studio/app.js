@@ -1498,7 +1498,7 @@ function reviewInbox() {
     });
     const recent=box.querySelector(".ri-auto");
     recent.innerHTML=resolved.length ? `<div class="ri-summary"><b>审核记录 · ${resolved.length}</b>
-      <select aria-label="草稿审核记录">${resolved.map((r,i)=>`<option value="${i}">${esc(labels[r.state] || "待审")}${r.model?" · "+esc(r.model):""}${r.reason?" · "+esc(r.reason):""} · ${esc(noteFor(r.id).title)}</option>`).join("")}</select>
+      <select aria-label="草稿审核记录">${resolved.map((r,i)=>`<option value="${i}">${esc(r.outcome==="partial" ? "部分生效 · 待补证" : r.outcome==="retry" && r.state==="pending" ? "待补证" : labels[r.state] || "待审")}${r.model?" · "+esc(r.model):""}${r.reason?" · "+esc(r.reason):""} · ${esc(noteFor(r.id).title)}</option>`).join("")}</select>
       <button class="action" data-view>查看依据</button><button class="action" data-undo>撤销处理</button></div>` : "";
     if (resolved.length) {
       const decision=()=>resolved[Number(recent.querySelector("select").value)];

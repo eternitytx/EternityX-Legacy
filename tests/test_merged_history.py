@@ -35,7 +35,9 @@ class MergedHistory(unittest.TestCase):
 
         def answer(_, model, msg):
             self.history = json.loads(msg["text"])["history"]
-            return agent_models.Reply(dict(action=action, ground=ground, target=ref), USAGE, model.model)
+            return agent_models.Reply(dict(action=action, ground=ground, target=ref, **{
+                k: v for code in json.loads(msg["text"])["claims"]
+                for k, v in ((code, "ok"), ("U_"+code, "U1"))}), USAGE, model.model)
 
         lab.call.side_effect = answer
         self.assertTrue(draft_review.tick(lab.queue, delivery=(lab.who, p, lab.turns)))

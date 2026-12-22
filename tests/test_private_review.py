@@ -31,10 +31,15 @@ class Review(unittest.TestCase):
         with self.store.db(True) as db:
             db.execute("UPDATE astra_review_log SET ready=0 WHERE state='retry'")
 
-    def vote(self, action, ground, target="none"):
+    def vote(self, action, ground, target="none", **votes):
         def reply(_, model, message):
             self.context = json.loads(message["text"])
-            return agent_models.Reply(dict(action=action, ground=ground, target=target), USAGE, model.model)
+            choices = {}
+            for ref in self.context["claims"]:
+                key = votes.get(ref, "conflict" if action == "reject" else "ok")
+                choices[ref] = key
+                choices["U_" + ref] = "U0" if key == "absent" else "U1"
+            return agent_models.Reply(dict(action=action, ground=ground, target=target, **choices), USAGE, model.model)
         self.lab.call.side_effect = reply
 
     def test_timeout_retry_and_no_replay(self):
@@ -100,7 +105,9 @@ class Review(unittest.TestCase):
         def withdrawn(_, model, message):
             with self.store.db(True) as db:
                 draft_review.configure(db,self.who,self.lab.queue,False)
-            return agent_models.Reply(dict(action="accept",ground="explicit",target="none"), USAGE, model.model)
+            choices = {k: v for ref in json.loads(message["text"])["claims"]
+                       for k, v in ((ref, "ok"), ("U_" + ref, "U1"))}
+            return agent_models.Reply(dict(action="accept",ground="explicit",target="none", **choices), USAGE, model.model)
         self.lab.call.side_effect = withdrawn
         self.assertTrue(self.deliver(p))
         self.assertEqual(self.status(p)["outcome"], "revoked")
@@ -119,7 +126,7 @@ class Review(unittest.TestCase):
             self.assertFalse(review_journal.reconcile(db,self.who,"other",confirmed=True))
             self.assertTrue(review_journal.reconcile(db,self.who,job,confirmed=True))
             self.assertFalse(review_journal.reconcile(db,self.who,job,confirmed=True))
-        self.vote("reject", "scope:U1", "C1")
+        self.vote("reject", "contradicted")
         self.assertTrue(self.deliver(p))
         self.assertEqual(self.status(p)["state"], "archived")
         self.assertEqual(self.status(p)["outcome"], "reject")

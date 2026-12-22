@@ -1,4 +1,5 @@
 """Recover only enrolled local archives with a matching non-final model attempt."""
+import json
 import time
 import unittest
 
@@ -30,13 +31,17 @@ class ArchivedRetry(unittest.TestCase):
     def deliver(self, action, ground):
         lab = self.lab
         lab.call.side_effect = lambda _, m, msg: agent_models.Reply(
-            dict(action=action, ground=ground, target="none"), USAGE, m.model)
+            dict(action=action, ground=ground, target="none", **{
+                k: v for ref in json.loads(msg["text"])["claims"]
+                for k, v in ((ref, "intent" if action == "retry" else "ok"), ("U_"+ref, "U1"))}), USAGE, m.model)
         return draft_review.tick(lab.queue, delivery=(lab.who, self.proof, lab.turns))
 
     def test_requested_appeal_is_pinned_and_one_shot(self):
         lab = self.lab
         lab.call.side_effect = lambda _, m, msg: agent_models.Reply(
-            dict(action="reject", ground="scope:U1", target="C1"), USAGE, m.model)
+            dict(action="reject", ground="contradicted", target="none", **{
+                k: v for ref in json.loads(msg["text"])["claims"]
+                for k, v in ((ref, "conflict"), ("U_"+ref, "U1"))}), USAGE, m.model)
         self.assertTrue(draft_review.tick(lab.queue, delivery=(lab.who, self.proof, lab.turns)))
         with lab.store.db(True) as db:
             prior = review_journal.last(db, lab.who, self.uid)

@@ -152,3 +152,77 @@ def prepare(db, who, queue, row, turns=None):
         data["local_isolation"] = ("仅 user 为本人表达。assistant_question 只供理解回答，不能独立作证。"
                                    "〔本地隔离〕标记省略处，不得推断或拼接。依据不足时要求补证。")
     return "ready", n, data, ""
+
+def reply_receipt(turn):
+    """New dated evidence for an explicit owner response, never backdated."""
+    import hashlib
+    from datetime import datetime, timedelta, timezone
+    instant = datetime.fromisoformat(turn["at"])
+    if not instant.tzinfo:
+        raise ValueError("确认时间缺少时区")
+    instant = instant.astimezone(timezone(timedelta(hours=8)))
+    pairs = [(turn["key"], hashlib.sha256(turn["text"].encode()).hexdigest())]
+    result = dict(count=1, at=instant.isoformat(), date=instant.date().isoformat(),
+                  sources=hashlib.sha256(json.dumps(pairs).encode()).hexdigest(),
+                  context_hash=draft_context.seal([turn]), evidence="verified", supported=True)
+    if not draft_context.validate(result, [turn], delegated=True):
+        raise ValueError("确认未通过原话核验")
+    return result
+
+
+def owner_context(db, who, queue, note, proof, turns, data):
+    """Operator-only reply, revalidated on every dispatch and before commit.
+
+    The authenticated host binds the reply to the displayed revision, not
+    the device name. No text or new authority is taken from client proofs.
+    """
+    import astra_decisions
+    import draft_review
+    import review_journal as journal
+
+    reply = getattr(queue, "owner_reply", None)
+    if not reply:
+        return "owner_reply" not in proof
+    if (not draft_review.delegated(db, who, queue)
+            or proof.get("owner_reply") != journal.digest(reply)
+            or reply["target"] != [*who, note["id"], note["revision"], proof["digest"], journal.epoch(db, who)]
+            or not astra_decisions._allowed(db, who, reply["client"])
+            or not db.execute("""SELECT 1 FROM learn_clients l JOIN clients c ON c.id=l.client
+                WHERE c.project=? AND c.user=? AND l.project=c.project AND l.owner=c.user
+                AND c.id=? AND l.enabled=1 AND l.channel='codex' AND c.private=1 AND c.access='write'
+                AND (NOT c.expires OR c.expires>strftime('%s','now')+0)
+                AND NOT EXISTS(SELECT 1 FROM memory_learning_fence WHERE client=c.id)
+                AND NOT EXISTS(SELECT 1 FROM learn_installations WHERE client=c.id AND paused<>0)""",
+                (*who, reply["client"])).fetchone()):
+        return False
+    turn = reply["turn"]
+    mode = reply["mode"]
+    if (mode not in ("clarify", "confirm", "timeline")
+            or set(turn) != {"key", "thread", "at", "text"}
+            or not draft_context.validate(reply["receipt"], [turn], delegated=True)
+            or not _safe_field(turn["text"])
+            or not summary_safe(dict(note, body=turn["text"] + " " + note["body"]))
+            or not _project_allowed(db, who, note, proof["topic"], [turn], "archive" in proof)):
+        return False
+    users = data["user_context"]
+    if mode == "confirm":
+        if turns != [turn] or note["status"] != "archived" or proof["event"] != note["idem"]:
+            return False
+        users[0]["source"] = "owner_confirmation"
+        return True
+    if ("continuation" not in proof or len(users) >= 64
+            or draft_context.context_status([*turns, turn], delegated=True) != "verified"):
+        return False
+    from datetime import datetime
+    if datetime.fromisoformat(turn["at"]) < datetime.fromisoformat(proof["at"]):
+        return False
+    users.append(dict(user=turn["text"], source="owner_clarification",
+                      at=turn["at"], conversation=len(users)+1))
+    data["verified_messages"] = len(users)
+    if mode == "timeline":
+        update = reply["update"]
+        if (not update or not turn["text"].endswith(update) or not _safe_field(update)
+                or len(update) > 160 or not update.startswith(("后来", "此后", "随后", "之后"))):
+            return False
+        data["timeline_update"] = update
+    return True

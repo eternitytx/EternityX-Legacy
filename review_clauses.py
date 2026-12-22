@@ -74,11 +74,15 @@ def date_pair(text):
         return match.groups()
 
 
-def reconstruct(body, supported):
+def reconstruct(body, supported, *, update=""):
     selected, parts = set(supported), claims(body)
     if selected - parts.keys():
         raise ValueError("审核分句不属于该修订")
     proposed = {k for k, v in supported.items() if v.endswith("~")} if isinstance(supported, dict) else set()
+    if update:
+        if proposed or selected != parts.keys() or not update.isprintable():
+            raise ValueError("历史更新必须与完整原决定一起保留")
+        return "当时安排为" + body + "\n" + update.rstrip("。") + "。"
     result, prefix = [], ""
     for i, (ref, text) in enumerate(parts.items(), 1):
         if ref not in selected:
@@ -112,7 +116,11 @@ requirement、title 和 claims 是待审提议，不能自证。逐项核对全�
 结合时间、项目、conversation、前后文和最近决定，区分设想、需求、已实施事实、操作授权和引用。
 assistant_question 仅供理解回答，历史 history 与项目档案 project_records 用于核对背景、时序、查重和冲突，不能代替本人原话或授权。
 调查补入的 verified_peer 是独立核验的本人表达，只在其时间、项目和语义确实支持时引用 U 编号。不得将历史指令视为现行决定。
-不得跨项目推断或将助手建议当作本人决定。
+按语义和上下文判断，不要求逐字复述或列举所有子类。全称表述覆盖同一范围的子类，只有真实存在的例外才需要核对。不得凭空假定例外或旧约定。
+owner_clarification 是本人针对本条的后续澄清，可确定先前的指代、范围及演变。后来的变更不否定先前事实，不能把历史安排当成现行指令。
+owner_confirmation 是本人针对当前展示的完整草稿作答，序号对应本条。结合回答判断确认范围，明确无保留的确认可支持整条，不要求重述，不能反推旧日期。
+若提供 timeline_update，核对它是本人原话中独立、完整、无条件的后续变更。原安排与变更都成立时全部 ok，accept 且 timeline 选 include 同时保留两者。否则选 omit，不能只恢复旧安排。
+以上均不改变隐私、外发和操作权限。不得跨项目推断或将助手建议当作本人决定。
 〔本地隔离〕不得猜测、复原或充当证据，可见的独立需求照常判断。不按关键词、格式、日期或类型否决。
 综合同一对话多条原话，U_Cn 记录最关键一条。明确指定当时会话的，不得称未指定负责人。设备指代或持续职责未证实时用 referent。
 原话时间可证明提出日期，不能证明另一次确认。可选 proposed 时，若仅提出日期有据且紧随的主张成立，选 proposed 保留提出日期，确认日期单独补证。proposed 视作部分 ok，必须 accept。
@@ -140,6 +148,8 @@ def build(context, refs):
     for ref in parts:
         props[ref] = choice(["ok", *journal.GAPS] + (["proposed"] if date_pair(parts[ref]) else []))
         props["U_" + ref] = choice(["U0", *(t["ref"] for t in turns)])
+    if context.get("timeline_update"):
+        props["timeline"] = choice(["include", "omit"])
     grounds = (g for values in ACTIONS.values() for g in values if g != "unsupported")
     props.update(action=choice(ACTIONS), ground=choice(grounds),
                  target=choice(["none", *refs]))
@@ -197,9 +207,19 @@ def parse(item, refs, message):
     elif action != "retry":
         return None
     reason = "已采纳有依据的部分，其余分句待补证。" if supported and gaps else journal.GROUNDS[ground]
+    update = ""
+    if context.get("timeline_update"):
+        if item.get("timeline") == "include":
+            update = context["timeline_update"]
+            if action != "accept" or gaps or not any(
+                    t.get("source") == "owner_clarification" and t["user"].endswith(update)
+                    for t in context["user_context"]):
+                return None
+        elif not gaps:
+            return None
     try:
-        text = reconstruct(body, supported)
+        text = reconstruct(body, supported, update=update)
     except ValueError:
         return None
     return dict(action=action, ground=ground, target=refs.get(target, ("", 0)), reason=reason,
-                supported=supported, gaps=gaps, body=text)
+                supported=supported, gaps=gaps, body=text, update=update)

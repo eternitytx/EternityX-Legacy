@@ -232,6 +232,10 @@ def attach(db, who, queue, proof):
     uid = proof["id"]
     if "archive" in proof or uid not in draft_review.wanted(db, who, queue, [uid]):
         return None
+    if getattr(queue, "owner_reply", None):
+        proof = dict(proof, owner_reply=journal.digest(queue.owner_reply))
+        if queue.owner_reply["mode"] == "timeline":
+            proof["update_hash"] = journal.digest(queue.owner_reply["update"])
     existing = db.execute("SELECT * FROM draft_checks WHERE project=? AND owner=? AND note=?",
                           (*who, uid)).fetchone()
     latest = journal.last(db, who, uid)
@@ -582,8 +586,12 @@ def plan(db, who, queue, row, turns):
     if (not attempt or attempt["job"] != live["job"] or attempt["state"] != "running"
             or journal.epoch(db, who) != attempt["grant_hash"]):
         return "revoked"
+    if not review_evidence.owner_context(db, who, queue, note, proof, turns, context):
+        return "revoked"
     history, refs = related(db, who, queue, note, proof)
-    context.update(kind=note["kind"], history=history, latest_source=proof["at"])
+    reply = getattr(queue, "owner_reply", None)
+    context.update(kind=note["kind"], history=history,
+                   latest_source=reply["receipt"]["at"] if reply else proof["at"])
     if "continuation" in proof:
         prior = journal.partial(db, who, live["note"], note["revision"])
         if not prior or prior["evidence"] != _proof_key(proof):
@@ -757,7 +765,7 @@ def dispatch(queue, who, row, turns, prepared):
                 if previous or (action == "accept" and vote["gaps"]):
                     result = private_review_apply.apply_partial(
                         db, queue.store, who, note, vote["body"], supported=vote["supported"],
-                        previous_body=note["body"] if previous else None)
+                        previous_body=note["body"] if previous else None, update=vote.get("update", ""))
                     action = "partial" if vote["gaps"] else "accept"
                 else:
                     result = private_review_apply.apply(db, queue.store, who, note, action, target, revision)

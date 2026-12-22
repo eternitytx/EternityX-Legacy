@@ -92,6 +92,27 @@ class ClauseVotes(unittest.TestCase):
         self.assertIsNone(self.parse(C2="proposed"))
         self.assertEqual(self.parse(C2="ok")["body"], self.context["requirement"])
 
+    def test_timeline_requires_complete_history_and_exact_owner_suffix(self):
+        update = "后来改为周报折叠"
+        self.context.update(timeline_update=update)
+        self.context["user_context"][1].update(user="原来所有报表折叠," + update, source="owner_clarification")
+        self.message = review.build(self.context, self.refs)
+        self.assertIsNone(self.parse(timeline="include"))
+        self.assertIsNone(self.parse(timeline="omit", C2="ok"))
+        vote = self.parse(timeline="include", C2="ok")
+        self.assertEqual(vote["body"], "当时安排为图表显示图例。所有报表默认折叠。\n后来改为周报折叠。")
+        self.context["user_context"][1]["source"] = "verified_peer"
+        self.message = review.build(self.context, self.refs)
+        self.assertIsNone(self.parse(timeline="include", C2="ok"))
+
+    def test_confirmation_is_a_new_turn_bound_to_exact_text(self):
+        import review_evidence
+        turn = dict(key="a"*64, thread="b"*16, at="2026-01-02T18:13:00+00:00", text="第二条我确认")
+        receipt = review_evidence.reply_receipt(turn)
+        self.assertEqual(receipt["date"], "2026-01-03")
+        self.assertFalse(review_evidence.draft_context.validate(
+            receipt, [dict(turn, text="第一条我确认")], delegated=True))
+
     def test_long_proposal_retains_tail_and_schema_limit(self):
         body = "标题居中。" * 57 + "图例靠右，但仅限试点。"
         message = review.build(dict(requirement=body, user_context=[dict(user="合成")] * 64),

@@ -87,8 +87,10 @@ def _verify(db, who, note, vote, result, action):
 
     if action in ("accept", "partial", "replace"):
         body = vote["body"]
-        _require(body and body == review_clauses.reconstruct(original["body"], vote["supported"]))
-        _require(bool(vote["gaps"]) == partial and (body != original["body"]) == partial)
+        update = vote.get("update", "")
+        _require(not update or (continuing and action == "accept"))
+        _require(body and body == review_clauses.reconstruct(original["body"], vote["supported"], update=update))
+        _require(bool(vote["gaps"]) == partial and (body != original["body"]) == (partial or bool(update)))
         changes = dict(body=body, title=body.splitlines()[0][:80]) if continuing or partial else {}
         event = {"draft": "confirm", "archived": "restore", "active": "merge"}[before["status"]]
         _check(db, who, before, "active", event, batch, **changes)

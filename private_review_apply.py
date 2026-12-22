@@ -285,7 +285,7 @@ def _continuation(db, who, row, previous_body, grant):
     return original, origin
 
 
-def apply_partial(db, store, who, row, body, *, supported, previous_body=None):
+def apply_partial(db, store, who, row, body, *, supported, previous_body=None, update=""):
     """Publish only validated original clauses. Never index a pending title."""
     import review_clauses
     import review_evidence
@@ -304,7 +304,12 @@ def apply_partial(db, store, who, row, body, *, supported, previous_body=None):
         _require(row["related"] == "[]")
         _clean(original, None)
         text = original["body"]
-        _require(review_clauses.reconstruct(text, supported) == body)
+        if update:
+            _require(previous_body is not None and db.execute("""SELECT 1 FROM draft_checks
+                WHERE project=? AND owner=? AND note=? AND state='running'
+                AND json_extract(proof,'$.continuation')=? AND json_extract(proof,'$.update_hash')=?""",
+                (*who, row["id"], row["revision"], journal.digest(update))).fetchone())
+        _require(review_clauses.reconstruct(text, supported, update=update) == body)
         if previous_body is not None and body != text:
             prior = journal.partial(db, who, row["id"], row["revision"])
             if prior and prior["reason"].startswith("v1/"):

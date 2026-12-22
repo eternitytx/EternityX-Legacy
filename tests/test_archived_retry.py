@@ -33,6 +33,25 @@ class ArchivedRetry(unittest.TestCase):
             dict(action=action, ground=ground, target="none"), USAGE, m.model)
         return draft_review.tick(lab.queue, delivery=(lab.who, self.proof, lab.turns))
 
+    def test_requested_appeal_is_pinned_and_one_shot(self):
+        lab = self.lab
+        lab.call.side_effect = lambda _, m, msg: agent_models.Reply(
+            dict(action="reject", ground="scope:U1", target="C1"), USAGE, m.model)
+        self.assertTrue(draft_review.tick(lab.queue, delivery=(lab.who, self.proof, lab.turns)))
+        with lab.store.db(True) as db:
+            prior = review_journal.last(db, lab.who, self.uid)
+            self.assertEqual(prior["outcome"], "reject")
+            self.assertFalse(draft_review.wanted(db, lab.who, lab.queue, [self.uid]))
+            request = lambda j: private_review.request_recheck(db, lab.who, lab.queue, self.uid, j)
+            self.assertFalse(request("other"))
+            self.assertTrue(request(prior["job"]))
+            self.assertFalse(request(prior["job"]))
+        self.assertTrue(self.deliver("accept", "explicit"))
+        self.assertFalse(self.deliver("accept", "explicit"))
+        with lab.store.db() as db:
+            self.assertEqual(tuple(db.execute("SELECT status,revision FROM notes").fetchone()), ("active", 4))
+            self.assertEqual(db.execute("SELECT count(*) FROM astra_review_log WHERE state='final'").fetchone()[0], 2)
+
     def test_retry_then_accept_same_original(self):
         lab = self.lab
         self.assertTrue(self.deliver("retry", "uncertain"))

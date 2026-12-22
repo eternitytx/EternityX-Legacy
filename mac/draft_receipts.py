@@ -13,7 +13,8 @@ from pathlib import Path
 if __name__ == "__main__" and Path(__file__).is_file():
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from adapters.recall.draft_context import context_status, private_reviewable, seal, validate
+from adapters.recall.draft_context import GAP, context_status, private_reviewable, seal, validate
+from adapters.recall import learning
 
 KINDS = ("fact", "preference", "decision", "experience", "event", "entity")
 
@@ -140,7 +141,89 @@ def _read(db, home, selected):
                         re.IGNORECASE,
                     )
                 ):
-                    wanted[m["id"]] = (t, digest(record[1])[:16], norm(text))
+                    wanted[m["id"]] = (t, digest(record[1])[:16], norm(text), text)
+
+
+_REPLY = re.compile(r"<send_user_message_question_reply>(.*?)</send_user_message_question_reply>", re.S)
+_PURPOSE = re.compile(
+    r"(?i)仅限|仅供|仅本人|只准|保密|机密|私密|私人|不公开|禁止|勿传|未授权|身份不明|"
+    r"不外发|不外传|不共享|不分享|不同步|不转发|不上传|不出端|不要记录|"
+    r"(?:团队|项目|部门|工作室|组|空间|专班|事业部|[a-z0-9_-]{2,})\s*(?:内部|专用|专属|限定|可见)|"
+    r"(?:仅发给|只发给|仅对|仅向|只对|只供|只允许|只限)[^。!?,;]{1,30}(?:团队|项目|部门|组|空间|成员|人可见|使用|查看|分享|访问)|"
+    r"(?:归属|身份|作者|来源)\s*:?\s*(?:尚|暂|仍)?(?:不明|未知|不清|存疑|待核|待确认|未确认|未核)|"
+    r"(?:待确认|待核实|待核对|尚未确认)\s*(?:归属|身份|作者|来源)|"
+    r"\b(?:private|confidential|only|never|do not|don['’]t)\b"
+)
+_LABEL = r"(?:密码|密钥|秘钥|口令|令牌|凭据|api[ _-]?key|password|token|secret)"
+# Erase a complete isolated assignment only. Never cut a sentence, hide
+# corrections, or guess where a multi-part secret ends.
+_ASSIGNMENT = re.compile(
+    rf"(?i)(^|[。!?;])\s*{_LABEL}\s*[:=]\s*[a-z0-9_./+=@%~-]+\s*(?=[。;]|$)"
+)
+
+
+def _restricted_use(text):
+    plain = learning._norm(text)
+    compact = re.sub(r"\s+", "", learning._names(plain))
+    return any(learning._opted_out(s) or learning._LOCAL_BOUNDARY.search(s)
+               or learning._REFUSAL.search(s) or learning._MIXED_REFUSAL.search(s)
+               or learning._NO_TRANSFER.search(s) or _PURPOSE.search(s)
+               for s in (plain, compact))
+
+
+def _unique(pairs):
+    if len(dict(pairs)) != len(pairs):
+        raise ValueError
+    return dict(pairs)
+
+
+def _reply(raw):
+    """Decode only an intact Codex response. Discard all routing metadata."""
+    envelope = _REPLY.fullmatch(raw)
+    if not envelope:
+        return None
+    try:
+        items = json.loads(envelope[1], object_pairs_hook=_unique)
+        if not isinstance(items, list) or len(items) != 1:
+            return None
+        entry = items[0]
+        if (not isinstance(entry, dict) or set(entry) != {"questionItemId", "question", "answer"}
+                or not all(isinstance(v, str) and v.strip() for v in entry.values())):
+            return None
+        key = json.loads(entry["questionItemId"])
+        if not (isinstance(key, list) and len(key) == 3 and key[0] == "request_user_input_async"
+                and isinstance(key[1], str) and re.fullmatch(r"call_[A-Za-z0-9_-]+", key[1])
+                and type(key[2]) is int and key[2] >= 0):
+            return None
+        question, answer = norm(entry["question"]), norm(entry["answer"])
+    except (ValueError, RecursionError):
+        return None
+    if (_restricted_use(question) or _restricted_use(answer)
+            or _restricted_use(question + " " + answer) or not private_reviewable(answer)):
+        return None
+    if not private_reviewable(question):
+        # Never transfer a restricted prompt. An abbreviated choice cannot
+        # establish a fact when the question is missing.
+        if (not re.search(_LABEL, question, re.I)
+                or re.fullmatch(r"(?i)(?:[a-z0-9]+|是|好|好的|对|同意|确认|允许|可以|没错|是的|第?[一二三四五六七八九]+个?)[。!]*", answer)):
+            return None
+        question = GAP
+    return question, answer
+
+
+def _local_turn(turn, raw):
+    """Called only after verifying the complete selected source on this host."""
+    text = turn["text"]
+    if private_reviewable(text) or GAP in text or _restricted_use(text):
+        return turn
+    reply = _reply(raw)
+    if reply:
+        question, answer = reply
+        return dict(turn, question=question, text=answer, isolated_hash=digest(text))
+    projected = _ASSIGNMENT.sub(lambda m: m[1] + GAP, text)
+    if projected != text and private_reviewable(projected):
+        return dict(turn, text=projected, isolated_hash=digest(text))
+    return turn
 
 
 def collect(ledger, topics, *, wanted_ids=None, home=None, delegated=False,
@@ -181,7 +264,8 @@ def collect(ledger, topics, *, wanted_ids=None, home=None, delegated=False,
                 s["key"],
             ):
                 break
-            turns.append(dict(key=s["key"], thread=digest(s["thread"])[:16], at=r[0], text=r[2]))
+            turn = dict(key=s["key"], thread=digest(s["thread"])[:16], at=r[0], text=r[2])
+            turns.append(_local_turn(turn, r[3]) if delegated else turn)
         if len(turns) != len(sources):
             turns = []  # Register a missing-evidence reason without sending a partial group.
         at = max(datetime.fromisoformat(s["at"]) for s in sources).astimezone(timezone(timedelta(hours=8)))

@@ -113,10 +113,15 @@ def _writer(db, who, event):
 
 def _source(db, who, row):
     status = row["status"]
-    _require((status, row["revision"]) in (("draft", 1), ("archived", 2)))
+    _require((status, row["revision"]) in (("draft", 1), ("archived", 2), ("archived", 3)))
     note, record, event = _head(db, who, row["id"], row["revision"], status)
     _require(all(k in row and row[k] == v for k, v in note.items()))
-    if status == "archived":
+    if status == "archived" and event["action"] == "reject":
+        import private_review
+        _require(private_review._rejected(db, who, note["id"]) and not record)
+        event = memory_events.lookup(db, who, note["id"], 1)
+    elif status == "archived":
+        _require(row["revision"] == 2)
         # No owner archive, undo, old model decision or edited payload may
         # re-enter through this path. A draft_checks row was not always made.
         uid = note["id"]

@@ -64,6 +64,27 @@ def private_reviewable(text):
     )
 
 
+GAP = "〔本地隔离〕"
+_TURN = {"key", "thread", "at", "text"}
+
+
+def _projection(turn):
+    """Only the trusted local receipt collector can attest projected evidence."""
+    fields = set(turn)
+    if fields == _TURN:
+        return True
+    if fields not in (_TURN | {"isolated_hash"}, _TURN | {"isolated_hash", "question"}):
+        return False
+    original = turn["isolated_hash"]
+    if not isinstance(original, str) or not re.fullmatch("[0-9a-f]{64}", original):
+        return False
+    if "question" not in turn:
+        return GAP in turn["text"]
+    question = turn["question"]
+    return (isinstance(question, str) and question.isprintable() and bool(question)
+            and " ".join(unicodedata.normalize("NFKC", question).split()) == question)
+
+
 def context_status(turns, *, delegated=False):
     if not isinstance(turns, list) or not turns:
         return "missing"
@@ -71,16 +92,20 @@ def context_status(turns, *, delegated=False):
         return "oversize"
     total = 0
     for turn in turns:
-        if not isinstance(turn, dict) or set(turn) != {"key", "thread", "at", "text"}:
+        if not isinstance(turn, dict):
             return "missing"
-        t = turn["text"]
+        t = turn.get("text")
         if not isinstance(t, str) or not t or not t.isprintable():
             return "missing"
+        if set(turn) != _TURN and (not delegated or not _projection(turn)):
+            return "missing"
         if delegated:
-            total += len(t.encode("utf-8"))
+            question = turn.get("question", "")
+            total += len(t.encode("utf-8")) + len(question.encode("utf-8"))
             if total > MAX_EVIDENCE_BYTES:
                 return "oversize"
-            if not private_reviewable(t):
+            if (not private_reviewable(t) or (question and (
+                    not private_reviewable(question) or not private_reviewable(question + " " + t)))):
                 return "restricted"
         else:
             total += len(t)
@@ -88,6 +113,8 @@ def context_status(turns, *, delegated=False):
                 return "oversize"
             if not reviewable(t) or not permitted_turn(t):
                 return "restricted"
+    if delegated and not any(re.search(r"\w", t["text"].replace(GAP, "")) for t in turns):
+        return "restricted"
     return "verified"
 
 
@@ -107,7 +134,9 @@ def validate(proof, turns, *, delegated=False):
         text = t["text"]
         if " ".join(unicodedata.normalize("NFKC", text).split()) != text:
             return False
-        pairs.append((t["key"], hashlib.sha256(text.encode()).hexdigest()))
+        # Keep the enrolled source set stable. context_hash binds *both* the
+        # original digest and the exact safe fields, including assistant roles.
+        pairs.append((t["key"], t.get("isolated_hash") or hashlib.sha256(text.encode()).hexdigest()))
         try:
             stamp = datetime.fromisoformat(t["at"])
         except (ValueError, TypeError):

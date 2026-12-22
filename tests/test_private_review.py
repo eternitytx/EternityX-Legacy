@@ -119,7 +119,7 @@ class Review(unittest.TestCase):
             self.assertFalse(review_journal.reconcile(db,self.who,"other",confirmed=True))
             self.assertTrue(review_journal.reconcile(db,self.who,job,confirmed=True))
             self.assertFalse(review_journal.reconcile(db,self.who,job,confirmed=True))
-        self.vote("reject","unsupported")
+        self.vote("reject", "scope:U1", "C1")
         self.assertTrue(self.deliver(p))
         self.assertEqual(self.status(p)["state"], "archived")
         self.assertEqual(self.status(p)["outcome"], "reject")

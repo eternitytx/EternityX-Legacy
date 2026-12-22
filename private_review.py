@@ -27,11 +27,14 @@ requirement 是提议，不能自证。user_context 是经核验的本人原话�
 结合项目、时间、指代、限定和授权范围判断；只把本人明确表达当作依据。区分计划与事实，项目需求与操作授权，
 引用与本人主张。不得将助手推测、网页内容、转述或他人话语升级为本人意愿。重大决定、身份与权限须明确确认。
 现有记忆 history 只供查重对照。优先同范围较新的明确决定，不以录入顺序覆盖较新的事实。不同项目不混用。
-决定 action 与依据 ground 的可用组合如下，关联目标仅用提供的 ref。没有目标时 target 必须为 none。
+决定 action 与依据 ground 的可用组合如下。除拒绝外，关联目标仅用 history 的 ref，没有目标时 target 必须为 none。
 accept + explicit/preference/correction 为有原话依据且值得保留的新要求、稳定偏好或独立纠正。
 merge 或 supplement + extension 为同主题补充且与原记忆兼容。replace + correction 为新决定明确替代旧决定。
 duplicate + equivalent 为同义重复，无新增信息。上述四种关联决定必须选定对应 history 的 ref。
-reject + contradicted/unsupported/attribution 表示原文矛盾、关键限定无依据或归属不成立。
+reject 必须指出最关键的一处缺证。target 选 claims 中具体分句的编号，ground 选 gaps 中的原因代码加冒号和最相关的本人原话编号。
+例如 C3、scope:U2 表示第 2 条原话不支持第 3 分句扩大适用范围。只有全部原话均未提到该事实才选 absent:U0。
+〔本地隔离〕不构成证据，禁止猜测、拼接或复原。若可见原话已独立支持正常需求，照常判断。
+不得把缺少原始材料或本地隔离的内容当作否定证据。若判断依赖缺失部分，选 retry。
 archive + temporary/obsolete 表示一次性操作或已被新决定覆盖。证据暂时不足或指代待确认用 retry + uncertain。
 不得凭敏感词、字数、日期、摘要格式或记忆类型决定价值。仅返回约定 JSON。"""
 
@@ -92,16 +95,103 @@ def enroll(db, who, queue, ids):
     return selected
 
 
+def _rejected(db, who, uid, *, enroll=False):
+    """Pin an operator-requested appeal to one real model rejection and its exact original."""
+    import draft_review
+    import memory_events
+    import private_review_apply as apply
+
+    row = db.execute("""SELECT n.*,j.job AS prior_job,j.evidence AS prior_evidence,j.model AS prior_model
+        FROM notes n JOIN astra_review_log j ON j.target=n.id AND j.project=n.project AND j.owner=n.owner
+        JOIN astra_dispositions a ON a.project=j.project AND a.owner=j.owner AND a.job=j.job
+            AND a.target=n.id AND a.revision=j.revision AND a.model=j.model AND a.outcome=j.outcome
+        JOIN agent_ledger l ON l.project=j.project AND l.owner=j.owner AND l.job=j.job
+        JOIN agent_dispatch s ON s.job=l.job AND s.provider=l.provider
+        WHERE n.project=? AND n.owner=? AND n.id=? AND n.scope='private' AND n.status='archived'
+          AND n.revision IN (2,3) AND n.related='[]' AND j.result_revision=n.revision
+          AND j.revision=n.revision-1 AND j.state='final' AND j.outcome='reject'
+          AND j.lane='draft' AND a.lane='draft' AND j.grant_hash=? AND j.evidence<>''
+          AND l.provider='astra' AND l.status='ok' AND s.returned_model=j.model AND j.model<>''
+          AND s.diagnostic IS NULL""", (*who, uid, journal.epoch(db, who))).fetchone()
+    if not row:
+        return False
+    check = db.execute("""SELECT * FROM draft_checks WHERE project=? AND owner=? AND note=?""",
+                       (*who, uid)).fetchone()
+    if not check or check["token"] != draft_review.token(db, who):
+        return False
+    proof = json.loads(check["proof"])
+    if _proof_key(proof) != row["prior_evidence"] or proof["digest"] != draft_review.fingerprint(row):
+        return False
+    if enroll:
+        if (check["state"] != "declined" or check["job"] != row["prior_job"]
+                or check["model"] != row["prior_model"]):
+            return False
+    elif not db.execute("""SELECT 1 FROM astra_review_log WHERE project=? AND owner=? AND target=?
+            AND lane='draft' AND revision=? AND state='waiting' AND evidence=? AND grant_hash=?""",
+            (*who, uid, row["revision"], journal.digest(["appeal", row["prior_job"]]), journal.epoch(db, who))).fetchone():
+        return False
+    origin = memory_events.lookup(db, who, uid, 1)
+    if not origin or origin["status"] != "draft" or origin["action"] != "create":
+        return False
+    try:
+        apply._writer(db, who, origin)
+    except (PermissionError, ValueError):
+        return False
+    saved = db.execute("SELECT record FROM revisions WHERE note=? AND revision=1", (uid,)).fetchone()
+    if not saved:
+        return False
+    first = json.loads(saved[0])
+    for rev in range(2, row["revision"] + 1):
+        final = rev == row["revision"]
+        event = memory_events.lookup(db, who, uid, rev)
+        revrow = db.execute("SELECT actor,record FROM revisions WHERE note=? AND revision=?", (uid, rev)).fetchone()
+        if (not revrow or revrow["actor"] != ("Recall Astra 终审" if final else "Recall 本地终审")
+                or not event or event["source"] != "system" or event["scope"] != "private"
+                or event["action"] != ("reject" if final else "archive")
+                or (final and event["batch"] != origin["id"])):
+            return False
+        record = json.loads(revrow["record"])
+        if record != dict(first, revision=rev, updated=record["updated"], status="archived"):
+            return False
+    return all(k in row.keys() and row[k] == v for k, v in record.items())
+
+
+def request_recheck(db, who, queue, uid, previous):
+    """Private operator only. A client cannot grant itself a second decision."""
+    import draft_review
+    from memory import new_id
+
+    prior = journal.last(db, who, uid)
+    if (not db.in_transaction or not draft_review.delegated(db, who, queue)
+            or not prior or prior["job"] != previous or prior["grant_hash"] != journal.epoch(db, who)):
+        return False
+    if prior["state"] == "waiting":
+        return uid in draft_review.wanted(db, who, queue, [uid])
+    if prior["state"] == "final" and prior["outcome"] == "reject":
+        if not _rejected(db, who, uid, enroll=True):
+            return False
+    elif not (prior["state"] == "blocked" and prior["outcome"] == "protected"
+              and prior["result_revision"] == 2 and _original(db, who, uid)):
+        return False
+    journal.start(db, who, uid, prior["result_revision"], new_id(),
+                  waiting=True, evidence=journal.digest(["appeal", previous]))
+    if uid not in draft_review.wanted(db, who, queue, [uid]):
+        raise PermissionError("复审来源已失效")
+    return True
+
+
 def eligible(db, who, n, *, enroll=False):
     """A delivery cannot re-open an arbitrary prior review, privacy hold or manual archive."""
     import draft_review
     uid = n["id"]
     prior = journal.last(db, who, uid)
+    appeal = False
     if enroll:
         if prior or not _original(db, who, uid):
             return False
     elif n["status"] == "archived":
-        if not prior or not _original(db, who, uid):
+        appeal = _rejected(db, who, uid)
+        if not prior or not (appeal or _original(db, who, uid)):
             return False
     if not journal.due(db, who, uid, n["revision"]):
         return False
@@ -109,7 +199,7 @@ def eligible(db, who, n, *, enroll=False):
                        (*who, uid)).fetchone()
     if not check:
         return True
-    if check["token"] != draft_review.token(db, who) or check["state"] in ("running", "approved", "duplicate", "declined"):
+    if check["token"] != draft_review.token(db, who) or check["state"] in ("running", "approved", "duplicate") or (check["state"] == "declined" and not appeal):
         return False
     return bool(prior or enroll or check["state"] in ("budget", "failed", "insufficient", "queued"))
 
@@ -125,8 +215,8 @@ def attach(db, who, queue, proof):
     existing = db.execute("SELECT * FROM draft_checks WHERE project=? AND owner=? AND note=?",
                           (*who, uid)).fetchone()
     latest = journal.last(db, who, uid)
-    if latest and latest["revision"] == 2:
-        proof = dict(proof, archive=2)
+    if latest and latest["revision"] in (2, 3):
+        proof = dict(proof, archive=latest["revision"])
     if not draft_review.current(db, who, proof):
         return None
     if existing:
@@ -459,7 +549,7 @@ def plan(db, who, queue, row, turns):
     if state != "ready":
         return {"boundary": "protected", "stale": "revoked"}.get(state, "evidence")
     proof = json.loads(live["proof"])
-    if proof.get("archive") and not _original(db, who, live["note"]):
+    if proof.get("archive") and not (_original(db, who, live["note"]) or _rejected(db, who, live["note"])):
         return "revoked"
     attempt = journal.last(db, who, live["note"])
     if (not attempt or attempt["job"] != live["job"] or attempt["state"] != "running"
@@ -467,13 +557,24 @@ def plan(db, who, queue, row, turns):
         return "revoked"
     history, refs = related(db, who, queue, note, proof)
     context.update(kind=note["kind"], history=history, latest_source=proof["at"])
+    return model, review_message(context, refs), refs, dict(note)
+
+
+def review_message(context, refs):
+    # Closed enums bind both pointers to this exact prompt. No model text
+    # (including a transcript quotation) is accepted as an explanation.
+    turns = [dict(t, ref=f"U{i}") for i, t in enumerate(context["user_context"], 1)]
+    claims = journal.claims(context["requirement"])
+    context = dict(context, claims=claims, user_context=turns, gaps=journal.GAPS)
+    grounds = [g for a, values in ACTIONS.items() if a != "reject" for g in values]
+    grounds.extend(f"{key}:{t['ref']}" for key in journal.GAPS if key != "absent" for t in turns)
+    grounds.append("absent:U0")
     props = dict(action=dict(type="string", enum=list(ACTIONS)),
-                 ground=dict(type="string", enum=list(journal.GROUNDS)),
-                 target=dict(type="string", enum=["none", *refs]))
-    message = dict(system=SYSTEM, text=json.dumps(context, ensure_ascii=False, separators=(",", ":")),
-                   brain_schema=dict(type="object", properties=props,
-                                     required=list(props), additionalProperties=False))
-    return model, message, refs, dict(note)
+                 ground=dict(type="string", enum=grounds),
+                 target=dict(type="string", enum=["none", *refs, *claims]))
+    return dict(system=SYSTEM, text=json.dumps(context, ensure_ascii=False, separators=(",", ":")),
+                brain_schema=dict(type="object", properties=props,
+                                  required=list(props), additionalProperties=False))
 
 
 def verdict(item, refs):
@@ -482,7 +583,7 @@ def verdict(item, refs):
     if not all(type(v) is str for v in item.values()):
         return None
     action, ground, ref = item["action"], item["ground"], item["target"]
-    if ground not in ACTIONS.get(action, ()):
+    if action == "reject" or ground not in ACTIONS.get(action, ()):
         return None
     if action in ("merge", "supplement", "replace", "duplicate"):
         if ref not in refs:
@@ -490,6 +591,25 @@ def verdict(item, refs):
     elif ref != "none":
         return None
     return action, ground, refs.get(ref, ("", 0))
+
+
+def validated_vote(item, refs, message):
+    if not isinstance(item, dict) or set(item) != {"action", "ground", "target"}:
+        return None
+    if not all(type(v) is str and v in message["brain_schema"]["properties"][k]["enum"]
+               for k, v in item.items()):
+        return None
+    if item["action"] != "reject":
+        vote = verdict(item, refs)
+        return (*vote, journal.GROUNDS[vote[1]]) if vote else None
+    context = json.loads(message["text"])
+    ref = item["target"]
+    if ref not in context["claims"]:
+        return None
+    key, _, source = item["ground"].partition(":")
+    reason = journal.rejection_reason(ref, key, source)
+    ground = {"conflict": "contradicted", "speaker": "attribution"}.get(key, "unsupported")
+    return "reject", ground, ("", 0), reason
 
 
 def hold(db, row, code, model=""):
@@ -554,7 +674,7 @@ def dispatch(queue, who, row, turns, prepared):
             hold(db, row, trace.get("hold", "revoked"))
             return True
         item, usage, actual, elapsed = response
-        vote = verdict(item, refs)
+        vote = validated_vote(item, refs, message)
         actual = actual if actual in agent_models.versions(model.model) else ""
         reserved = db.execute("""SELECT 1 FROM agent_ledger WHERE project=? AND owner=?
             AND job=? AND provider='astra' AND status='running'""", (*who, job)).fetchone()
@@ -566,7 +686,7 @@ def dispatch(queue, who, row, turns, prepared):
         if not vote:
             hold(db, row, trace.get("hold", "invalid" if actual else "unavailable"), actual)
             return True
-        action, ground, (target, revision) = vote
+        action, ground, (target, revision), reason = vote
         db.execute("SAVEPOINT private_vote")
         try:
             if not current(db):
@@ -575,14 +695,13 @@ def dispatch(queue, who, row, turns, prepared):
                 hold(db, row, "retry", actual)
             else:
                 result = private_review_apply.apply(db, queue.store, who, note, action, target, revision)
-                if not journal.finish(db, job, action, model=actual, result=result, ground=ground):
+                if not journal.finish(db, job, action, model=actual, result=result, ground=ground, reason=reason):
                     raise ValueError("任务已结束")
                 db.execute("INSERT INTO astra_dispositions VALUES(?,?,?,?,?,?,?,?,?)",
                            (*who, "draft", row["note"], note["revision"], action, actual, job, time.time_ns()))
                 db.execute("UPDATE draft_checks SET model=? WHERE job=?", (actual, job))
                 state = ("approved" if action in ("accept", "replace")
                          else "duplicate" if action == "duplicate" else "declined")
-                reason = journal.GROUNDS[ground]
                 draft_review.finish(db, row, state, reason)
                 keeper_state.record(db, who, "私人记忆终审", "Astra · " + reason)
         except Exception:

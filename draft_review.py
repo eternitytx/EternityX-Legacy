@@ -68,7 +68,7 @@ def delegated(db, who, queue):
 def current(db, who, proof):
     import automation_policy as policy
 
-    archived = proof.get("archive") == 2
+    archived = proof.get("archive") in (2, 3)
     row = db.execute(
         """SELECT n.*, e.client AS device FROM notes n JOIN memory_events e
         ON e.note=n.id AND e.project=n.project AND e.owner=n.owner AND e.revision=1
@@ -79,7 +79,7 @@ def current(db, who, proof):
         AND e.source='writer' AND e.status='draft' AND e.scope='private'
         AND c.access='write' AND c.private=1 AND (NOT c.expires OR c.expires>?)
         AND NOT EXISTS(SELECT 1 FROM project_records WHERE note=n.id)""",
-        (*who, proof["id"], proof["event"], 2 if archived else 1, "archived" if archived else "draft", time.time()),
+        (*who, proof["id"], proof["event"], proof["archive"] if archived else 1, "archived" if archived else "draft", time.time()),
     ).fetchone()
     if (
         row
@@ -579,7 +579,7 @@ def wanted(db, who, queue, ids, *, enroll=False):
         AND e.revision=1 AND e.owner=n.owner AND e.project=n.project
         JOIN members m ON m.project=n.project AND m.user=n.owner
         WHERE n.project=? AND n.owner=? AND n.scope='private' AND n.related='[]'
-        AND ((n.status='draft' AND n.revision=1) OR (n.status='archived' AND n.revision=2))
+        AND ((n.status='draft' AND n.revision=1) OR (n.status='archived' AND n.revision IN (2,3)))
         AND e.source='writer' AND e.status='draft' AND e.scope='private' AND e.action='create'
         AND EXISTS(SELECT 1 FROM clients c JOIN learn_clients l
             ON l.client=c.id AND l.project=c.project AND l.owner=c.user

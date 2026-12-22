@@ -63,7 +63,8 @@ def _project_allowed(db, who, note, topic, turns, archived):
         return False
     # A source turn can mention a second project not named in the summary.
     # A global licence cannot override a project's own grant or exclusion.
-    fields = ["".join(normalize(x).split()) for x in (topic, *(t["text"] for t in turns))]
+    fields = ["".join(normalize(x).split()) for x in
+              (topic, *(t["text"] for t in turns), *(t.get("question", "") for t in turns))]
     for (name,) in db.execute("SELECT topic FROM project_briefs WHERE project=? AND owner=?", who):
         if any("".join(normalize(name).split()) in value for value in fields):
             return False
@@ -97,7 +98,7 @@ def prepare(db, who, queue, row, turns=None):
     if ((row["project"], row["owner"]) != who or row["note"] != proof["id"]):
         return stale
     delegated = draft_review.delegated(db, who, queue)
-    archived = proof.get("archive") == 2
+    archived = proof.get("archive") in (2, 3)
     if "archive" in proof and (not archived or not delegated):
         return stale
     n = draft_review.current(db, who, proof)
@@ -130,8 +131,20 @@ def prepare(db, who, queue, row, turns=None):
         text = turn["text"]
         if not _safe_field(text):
             return "boundary", n, None, "用户上下文未通过外发检查，原记录保留。"
-        context.append(dict(conversation=sessions.setdefault(turn["thread"], len(sessions) + 1),
-                            at=turn["at"], user=text))
+        item = dict(conversation=sessions.setdefault(turn["thread"], len(sessions) + 1),
+                    at=turn["at"], user=text)
+        if "isolated_hash" in turn:
+            item["isolated"] = True
+            if "question" in turn:
+                question = turn["question"]
+                if not _safe_field(question) or not _safe_field(question + " " + text):
+                    return "boundary", n, None, "问题含有未获准外发的信息。"
+                item["assistant_question"] = question
+        context.append(item)
     # Never send source or workspace hashes, account labels, paths or job IDs.
-    return "ready", n, dict(title=n["title"], requirement=n["body"], verified_messages=len(context),
-                            user_context=context, topic=topic), ""
+    data = dict(title=n["title"], requirement=n["body"], verified_messages=len(context),
+                user_context=context, topic=topic)
+    if any(t.get("isolated") for t in context):
+        data["local_isolation"] = ("仅 user 为本人表达。assistant_question 只供理解回答，不能独立作证。"
+                                   "〔本地隔离〕标记省略处，不得推断或拼接。依据不足时要求补证。")
+    return "ready", n, data, ""

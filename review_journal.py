@@ -1,6 +1,7 @@
 """Scoped, content-free attempt journal. A missing receipt is not a rejection."""
 import hashlib
 import json
+import re
 import time
 
 SCHEMA = """
@@ -45,6 +46,61 @@ GROUNDS = {
     "obsolete": "现有较新决定已覆盖这条旧要求。",
     "uncertain": "上下文不足以确定指代、范围或有效时间，需要补证。",
 }
+
+
+GAPS = {
+    "absent": "全部已核验原话均未提及这项事实",
+    "scope": "原话只适用于较小范围，未支持扩大到全部情形",
+    "exception": "原话未取消既有例外或复核条件",
+    "time": "原话未确认该时间、先后顺序或生效期限",
+    "amount": "原话未给出该数量或阈值",
+    "speaker": "引用或转述未得到本人确认",
+    "intent": "原话只提出设想或询问，未确认最终决定",
+    "implementation": "原话提出要求，未确认已经实施",
+    "permission": "原话描述需求，未授予该项操作权限",
+    "replacement": "原话未说明要取代之前的决定",
+    "conflict": "这项主张与本人明确表达相矛盾",
+    "owner": "原话未指定该负责人或归属",
+}
+
+
+def claims(body):
+    # Split at punctuation only. Never allow the schema size to crop a tail
+    # qualification or turn a long proposal into an unreviewable one.
+    parts = re.split(r"(?<=[，,。！？；;!?\n])", body)
+    parts = [s for s in parts if s.strip()]
+    stride = max(1, (len(parts) + 191) // 192)
+    return {f"C{i // stride + 1}": "".join(parts[i:i+stride]) for i in range(0, len(parts), stride)}
+
+
+def rejection_reason(ref, key, source):
+    where = "全部原话" if source == "U0" else "原话第" + source[1:] + "条"
+    return f"摘要第{ref[1:]}分句（{where}），{GAPS[key]}。"
+
+
+def _explained(db, who, uid, reason):
+    # Resolve the approved pointer on read, never copy a clause into the
+    # journal, usage ledger, activity feed or archived review history.
+    match = re.match(r"摘要第([1-9][0-9]{0,2})分句", reason)
+    if not match:
+        return reason
+    import file_guard
+    import review_evidence
+    from adapters.recall.drafts import safe
+    note = db.execute("""SELECT title,body,client FROM notes WHERE project=? AND owner=? AND id=?
+            AND scope='private' AND NOT EXISTS(SELECT 1 FROM agent_private WHERE note=notes.id)""",
+            (*who, uid)).fetchone()
+    if not note or file_guard.known(note["body"]) or not review_evidence.summary_safe(note):
+        return reason
+    parts = claims(note["body"])
+    clause = parts.get("C" + match[1], "").strip().rstrip("，,。！？；;!?")
+    # A status lookup must not become a reader for a whole archived body.
+    if len(parts) == 1 and len(clause) <= 42:
+        return reason
+    if not clause or not safe(clause) or file_guard.known(clause) or not clause.isprintable():
+        return reason
+    excerpt = clause[:42] + ("…" if len(clause) > 42 else "")
+    return match[0] + "「" + excerpt + "」" + reason[match.end():]
 
 
 def has(db):
@@ -93,14 +149,14 @@ def start(db, who, uid, revision, job, *, lane="draft", evidence="", waiting=Fal
          state, WAIT[code], revision, when))
 
 
-def finish(db, job, code, *, model="", result=None, ground=""):
+def finish(db, job, code, *, model="", result=None, ground="", reason=""):
     row = db.execute("SELECT * FROM astra_review_log WHERE job=? AND state='running'", (job,)).fetchone()
     if not row:
         return False
     result = result or {}
     now = time.time_ns()
     if result:
-        state, reason, ready = "final", GROUNDS[ground], 0
+        state, reason, ready = "final", reason if code == "reject" and reason else GROUNDS[ground], 0
     elif code in ("protected", "revoked"):
         state, reason, ready = "blocked", WAIT[code], 0
     elif code in ("uncertain", "interrupted"):
@@ -159,7 +215,10 @@ def status(db, who, uid):
                       else note["status"])
         else:
             public = "failed" if state in ("retry", "blocked", "reconcile") else "pending"
-        return dict(state=public, outcome=row["outcome"], reason=row["reason"],
+        reason = row["reason"]
+        if state == "final" and row["outcome"] == "reject":
+            reason = _explained(db, who, uid, reason)
+        return dict(state=public, outcome=row["outcome"], reason=reason,
                     model=row["model"], related_id=linked, retryable=state in ("retry", "waiting"))
     if db.execute("SELECT 1 FROM sqlite_master WHERE name='draft_checks'").fetchone():
         result = db.execute("""SELECT d.state,l.model AS requested,s.returned_model FROM draft_checks d

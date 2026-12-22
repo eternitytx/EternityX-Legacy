@@ -306,8 +306,15 @@ def apply_partial(db, store, who, row, body, *, supported, previous_body=None):
         text = original["body"]
         _require(review_clauses.reconstruct(text, supported) == body)
         if previous_body is not None and body != text:
-            lines = iter(body.split("\n"))
-            _require(all(line in lines for line in previous_body.split("\n")))
+            prior = journal.partial(db, who, row["id"], row["revision"])
+            if prior and prior["reason"].startswith("v1/"):
+                old = json.loads(prior["reason"][3:])[0]
+                _require(review_clauses.reconstruct(text, old) == previous_body)
+                _require(all(k in supported and (v.endswith("~") or not supported[k].endswith("~"))
+                             for k, v in old.items()))
+            else:
+                lines = iter(body.split("\n"))
+                _require(all(line in lines for line in previous_body.split("\n")))
         note = dict(original if previous_body is None else row, title=body.splitlines()[0][:80], body=body)
         _require(note["title"].strip() and not secret(note["title"] + " " + body)
                  and review_evidence.summary_safe(note))

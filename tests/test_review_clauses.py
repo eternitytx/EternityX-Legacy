@@ -82,6 +82,16 @@ class ClauseVotes(unittest.TestCase):
             with self.assertRaises(ValueError):
                 review.reconstruct(body, refs)
 
+    def test_independent_proposal_date(self):
+        self.context.update(requirement="2025-02-03 提出，2025-03-05 确认，图表显示图例。")
+        self.message = review.build(self.context, self.refs)
+        vote = self.parse(C1="proposed", C2="ok", U_C2="U1")
+        self.assertEqual(vote["body"], "2025-02-03 提出，图表显示图例。")
+        self.assertEqual(vote["gaps"], {"C1": "time:U1"})
+        self.assertIsNone(self.parse(C1="proposed"))
+        self.assertIsNone(self.parse(C2="proposed"))
+        self.assertEqual(self.parse(C2="ok")["body"], self.context["requirement"])
+
     def test_long_proposal_retains_tail_and_schema_limit(self):
         body = "标题居中。" * 57 + "图例靠右，但仅限试点。"
         message = review.build(dict(requirement=body, user_context=[dict(user="合成")] * 64),

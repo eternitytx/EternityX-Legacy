@@ -60,6 +60,7 @@ GAPS = {
     "permission": "原话描述需求，未授予该项操作权限",
     "replacement": "原话未说明要取代之前的决定",
     "conflict": "这项主张与本人明确表达相矛盾",
+    "referent": "需明确原话指代的具体对象或职责的适用时段",
     "owner": "原话未指定该负责人或归属",
 }
 
@@ -130,12 +131,15 @@ def _details(db, who, uid, row):
         note = json.loads(saved[0])
         if not file_guard.known(note["body"]) and review_evidence.summary_safe(note):
             parts = review_clauses.claims(note["body"])
+    accepted = [k[1:] + ("（部分）" if v.endswith("~") else "") for k, v in supported.items()]
     prefix = ("拒绝。" if row["outcome"] == "reject" else
-              ("已采纳第" + "、".join(k[1:] for k in supported) + "项。" if supported else "") + "待补证。")
+              ("已采纳第" + "、".join(accepted) + "项。" if supported else "") + "待补证。")
     lines = []
     for ref, value in gaps.items():
         key, source = value.split(":")
         text = parts.get(ref, "").strip().rstrip("，,。！？；;!?")
+        if supported.get(ref, "").endswith("~") and (pair := review_clauses.date_pair(parts.get(ref, ""))):
+            text = pair[1].strip().rstrip("，,")
         excerpt = ""
         if (len(parts) > 1 and text and text.isprintable() and safe(text) and not file_guard.known(text)):
             limit = min(38, 110 // len(gaps))
@@ -246,8 +250,16 @@ def reconcile(db, who, job, *, confirmed):
     return True
 
 
+def summary_submission(body, idem):
+    """Legacy summary-only writer fingerprint. Diagnostic only, never proof."""
+    import unicodedata
+    canonical = re.sub(r"\s+", " ", unicodedata.normalize("NFKC", body).casefold()).strip().rstrip("。.!！")
+    digest = hashlib.sha256(canonical.encode()).hexdigest()
+    return idem == hashlib.sha256(("cloud-v1-" + digest).encode()).hexdigest()
+
+
 def status(db, who, uid):
-    note = db.execute("""SELECT status,revision FROM notes
+    note = db.execute("""SELECT status,revision,body,idem FROM notes
         WHERE project=? AND owner=? AND id=? AND scope='private'""", (*who, uid)).fetchone()
     if not note:
         return None
@@ -270,7 +282,9 @@ def status(db, who, uid):
                 public = "pending"
             reason = _details(db, who, uid, row)
         elif row["outcome"] == "evidence" or (state == "waiting" and not row["outcome"]):
-            reason = "缺少与这条草稿对应的原始回执及本人原话。需核对提交账号、项目、对话时间和原文，确认要求及适用范围。"
+            reason = ("摘要直写有提交回执，未附可核验的本人原话。需本人明确确认内容或提供原话及出处。"
+                      if summary_submission(note["body"], note["idem"]) else
+                      "缺少与这条草稿对应的原始回执及本人原话。需核对提交账号、项目、对话时间和原文，确认要求及适用范围。")
         elif state == "final" and row["outcome"] == "reject":
             reason = _explained(db, who, uid, reason)
         if note["status"] == "active" and state != "final":

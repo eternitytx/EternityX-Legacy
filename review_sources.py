@@ -122,7 +122,7 @@ def records(db, who, queue, source, proof):
             continue
 
 
-def expand(db, who, queue, source, proof, query, data, message, limit):
+def expand(db, who, queue, source, proof, query, data, message, limit, *, history_refs=()):
     """Read-only project references cannot be selected as mutation targets."""
     if not proof["topic"]:
         return []
@@ -182,6 +182,8 @@ def expand(db, who, queue, source, proof, query, data, message, limit):
     used = sum(len(r["text"]) for r in data["history"] + archive)
     cards = [*records(db, who, queue, source, proof), *indexed]
     for card in sorted(cards, key=lambda c:rank(c["body"]), reverse=True):
+        if (card["id"], card["revision"]) in history_refs:
+            continue
         score = rank(card["body"])
         if not score[0] and score[1] < 2:
             continue

@@ -588,7 +588,9 @@ def plan(db, who, queue, row, turns):
         prior = journal.partial(db, who, live["note"], note["revision"])
         if not prior or prior["evidence"] != _proof_key(proof):
             return "revoked"
-        context["previously_supported"] = list(json.loads(prior["reason"][3:])[0])
+        accepted = json.loads(prior["reason"][3:])[0]
+        context["previously_supported"] = [k for k, v in accepted.items() if not v.endswith("~")]
+        context["previously_proposed"] = [k for k, v in accepted.items() if v.endswith("~")]
         note = db.execute("SELECT * FROM notes WHERE id=? AND project=? AND owner=?",
                           (live["note"], *who)).fetchone()
     return model, review_clauses.build(context, refs), refs, dict(note)
@@ -730,12 +732,15 @@ def dispatch(queue, who, row, turns, prepared):
         action, ground, reason = vote["action"], vote["ground"], vote["reason"]
         target, revision = vote["target"]
         pointers = journal.pointers(vote) if vote["gaps"] else ""
-        previous = set(json.loads(message["text"]).get("previously_supported", []))
+        prior_context = json.loads(message["text"])
+        full = set(prior_context.get("previously_supported", []))
+        previous = full.union(prior_context.get("previously_proposed", []))
+        complete = {k for k, v in vote["supported"].items() if not v.endswith("~")}
         db.execute("SAVEPOINT private_vote")
         try:
             if not current(db):
                 hold(db, row, "revoked", actual)
-            elif previous and previous == vote["supported"].keys() and action == "accept":
+            elif previous and previous == vote["supported"].keys() and full == complete and action == "accept":
                 # Rechecking unchanged evidence should not schedule another charge.
                 review_verify.unchanged(db, who, note, vote)
                 if not journal.finish(db, job, "partial", model=actual,
@@ -743,7 +748,7 @@ def dispatch(queue, who, row, turns, prepared):
                     raise ValueError("复审已失效")
                 db.execute("UPDATE draft_checks SET model=? WHERE job=?", (actual, job))
                 draft_review.finish(db, row, "partial", reason)
-            elif previous and (action != "accept" or not previous < vote["supported"].keys()):
+            elif previous and (action != "accept" or not previous <= vote["supported"].keys() or not full <= complete):
                 # Previous clauses remain active. Never rewrite on a no-op or a reversal.
                 hold(db, row, "conflict", actual)
             elif action == "retry":

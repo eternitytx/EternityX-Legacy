@@ -37,7 +37,7 @@ def observe(db, who, queue, note, proof, prepared, choice):
         result = [key for key, value in refs.items() if value in mapping.values()]
         message = dict(message, brain_schema=json.loads(json.dumps(message["brain_schema"])))
         message["review_bindings"] = dict(message.get("review_bindings", {}))
-        result.extend(review_sources.expand(db, who, queue, original, proof, query, data, message, limit))
+        result.extend(review_sources.expand(db, who, queue, original, proof, query, data, message, limit, history_refs=refs.values()))
         props = message["brain_schema"]["properties"]
         props["target"]["enum"] = ["none", *refs]
         for key in data["claims"]:

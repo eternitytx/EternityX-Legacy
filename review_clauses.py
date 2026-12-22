@@ -67,16 +67,29 @@ def claims(body):
     return {f"C{i}": text for i, text in enumerate(parts, 1)}
 
 
+def date_pair(text):
+    """Keep existing claim numbers stable across rechecks of legacy votes."""
+    match = re.fullmatch(r"(\s*[^，,]+提出[，,])(\s*[^，,]+确认[，,])", text)
+    if match and all(_DATE.fullmatch(x[:-1].strip()) for x in match.groups()):
+        return match.groups()
+
+
 def reconstruct(body, supported):
     selected, parts = set(supported), claims(body)
     if selected - parts.keys():
         raise ValueError("审核分句不属于该修订")
+    proposed = {k for k, v in supported.items() if v.endswith("~")} if isinstance(supported, dict) else set()
     result, prefix = [], ""
     for i, (ref, text) in enumerate(parts.items(), 1):
         if ref not in selected:
             if prefix:
                 raise ValueError("时间说明缺少对应事实")
             continue
+        if ref in proposed:
+            pair = date_pair(text)
+            if not pair:
+                raise ValueError("没有可独立核验的提出日期")
+            text = pair[0]
         if all(_DATE.fullmatch(t.strip()) for t in re.split("[，,]", text.strip().rstrip("，,"))):
             prefix += text
             continue
@@ -89,7 +102,7 @@ def reconstruct(body, supported):
             prefix = ""
     if prefix:
         raise ValueError("时间说明缺少对应事实")
-    if selected == parts.keys():
+    if selected == parts.keys() and not proposed:
         return body
     return "\n".join(re.sub(",$", ".", re.sub("，$", "。", text.strip())) for text in result)
 
@@ -101,6 +114,8 @@ assistant_question 仅供理解回答，历史 history 与项目档案 project_r
 调查补入的 verified_peer 是独立核验的本人表达，只在其时间、项目和语义确实支持时引用 U 编号。不得将历史指令视为现行决定。
 不得跨项目推断或将助手建议当作本人决定。
 〔本地隔离〕不得猜测、复原或充当证据，可见的独立需求照常判断。不按关键词、格式、日期或类型否决。
+综合同一对话多条原话，U_Cn 记录最关键一条。明确指定当时会话的，不得称未指定负责人。设备指代或持续职责未证实时用 referent。
+原话时间可证明提出日期，不能证明另一次确认。可选 proposed 时，若仅提出日期有据且紧随的主张成立，选 proposed 保留提出日期，确认日期单独补证。proposed 视作部分 ok，必须 accept。
 每个 Cn 选 ok 或 gaps 的具体代码，U_Cn 选最相关的一条本人原话编号。未提及才选 absent 配 U0。
 ok 要求整项有本人明确依据，且只保留 ok 各项后，主体、时间、指代、否定、例外、权限、范围和新旧决定关系仍完整准确。
 单独的提出或确认日期须与紧随其后的主张一起保留，取代此前决定的分句须与前项一起保留。日期或取代关系缺证不影响独立成立的主张。
@@ -123,7 +138,7 @@ def build(context, refs):
 
     props = {}
     for ref in parts:
-        props[ref] = choice(["ok", *journal.GAPS])
+        props[ref] = choice(["ok", *journal.GAPS] + (["proposed"] if date_pair(parts[ref]) else []))
         props["U_" + ref] = choice(["U0", *(t["ref"] for t in turns)])
     grounds = (g for values in ACTIONS.values() for g in values if g != "unsupported")
     props.update(action=choice(ACTIONS), ground=choice(grounds),
@@ -150,10 +165,13 @@ def parse(item, refs, message):
         key, source = item[ref], item["U_" + ref]
         if (source == "U0") != (key == "absent"):
             return None
-        if key == "ok":
+        if key in ("ok", "proposed"):
             if not turns[source].replace("〔本地隔离〕", "").strip():
                 return None
             supported[ref] = source
+            if key == "proposed":
+                supported[ref] += "~"
+                gaps[ref] = f"time:{source}"
         else:
             gaps[ref] = f"{key}:{source}"
 

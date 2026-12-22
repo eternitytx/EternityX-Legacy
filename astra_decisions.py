@@ -106,20 +106,22 @@ def _next(db, queue, *, reservation=None):
         model = _model(db, who, queue)
         if not model:
             continue
-        row = db.execute(
+        for row in db.execute(
             """SELECT n.*, d.state AS checked, d.model AS reviewer, d.job AS receipt,
             e.client AS device FROM notes n LEFT JOIN draft_checks d ON d.note=n.id
             AND d.project=n.project AND d.owner=n.owner AND n.revision=1
             LEFT JOIN memory_events e ON e.note=n.id AND e.revision=n.revision
             WHERE n.project=? AND n.owner=? AND n.scope='private' AND n.status='draft'
             AND n.revision=1 AND d.note IS NULL AND e.source='writer'
-            AND NOT EXISTS(SELECT 1 FROM astra_review_log j WHERE j.project=n.project
-                AND j.owner=n.owner AND j.lane='draft' AND j.target=n.id AND j.job<>?)
             AND NOT EXISTS(SELECT 1 FROM agent_private WHERE note=n.id)
-            ORDER BY n.created,n.id LIMIT 1""",
-            (*who, reservation or ""),
-        ).fetchone()
-        if row:
+            ORDER BY n.created,n.id""", who
+        ):
+            # Only retry a timed failure. Waiting for a signed device receipt
+            # must not spin or starve another project. Ignore older attempts.
+            prior = review_journal.last(db, who, row["id"])
+            if prior and not (prior["job"] == reservation and prior["state"] == "running"):
+                if prior["state"] != "retry" or not review_journal.due(db, who, row["id"], 1):
+                    continue
             return who, token, model, "draft", dict(row)
         for row in db.execute(
             """SELECT * FROM learn_events WHERE project=? AND owner=? AND status='pending'
@@ -697,4 +699,29 @@ def history(db, c, notes):
                     "reason": row["latest"] or REASONS[row["outcome"]],
                 }
             )
+    # An earlier local archive can have a newer pending or failed review at
+    # the very same revision. Never offer to restore it as a finished review.
+    if review_journal.has(db):
+        receipts = {}
+        for row in db.execute("""SELECT j.target,j.result_revision FROM astra_review_log j
+                WHERE j.project=? AND j.owner=? AND j.lane='draft'
+                AND j.rowid=(SELECT x.rowid FROM astra_review_log x
+                    WHERE x.project=j.project AND x.owner=j.owner AND x.lane=j.lane AND x.target=j.target
+                    ORDER BY x.changed DESC,x.rowid DESC LIMIT 1)
+                ORDER BY j.changed DESC,j.rowid DESC""", who):
+            n = notes.get(row["target"])
+            if (not n or n["revision"] != row["result_revision"] or n["owner"] != who[1]
+                    or n["scope"] != "private"):
+                continue
+            info = review_status(db, who, n["id"])
+            if not info:
+                continue
+            related = notes.get(info["related_id"])
+            if not (related and related["owner"] == who[1] and related["scope"] == "private"
+                    and related["status"] == "active"):
+                info["related_id"] = ""
+            if info["state"] == "active":
+                info["state"] = "approved"
+            receipts[n["id"]] = dict(info, id=n["id"], revision=n["revision"])
+        items = [*receipts.values(), *(r for r in items if r["id"] not in receipts)]
     return {"delegated": enabled(db, who), "items": items}

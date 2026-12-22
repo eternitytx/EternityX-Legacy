@@ -31,6 +31,8 @@
 
 按原 ID 使用 `recall_read(memory_id=..., target="draft_status")` 或 `GET /v1/drafts/{uid}/status` 查询。状态为 pending、active、merged、archived 或 failed。回执含实际审核模型、处理结果、依据和仍可见的关联记录。不返回原话或被归档的正文。失去本人私有读取权限后不能查询。
 
+在 Studio 的「待审核」中可以按原草稿查看最近一次审核。旧归档进入复审后，界面优先显示本次回执。外发受限的记录保留原修订，模型字段为空。已合并记录可通过「查看合并结果」打开当前可见的目标。目标被撤权、变更或归档后，回执不再提供该跳转。客户端遇到 `failed` 时请同时查看 `outcome` 和 `retryable`，不要另建草稿。
+
 缺证、预算不足或服务不可用时保留原修订。下一次已有的来源投递在退避结束后重新核对，不因重复事件产生第二条生效记录。连接前失败可以重试。请求可能送达但未确认结果、进程中断时保留计费占位。维护者核对具体任务与账单后才能在受信写事务中调用 `review_journal.reconcile(db, who, job, confirmed=True)`。新任务仍需重新验权，禁止自动更换服务商。
 
 在来源端用 `python3 mac/build-draft-receipts <新文件>` 构建独立入口，以 `python3 -IB` 运行，传入账本路径和主题文件路径。默认仅输出校验信息。投递前通过 `RECALL_SSH_HOST` 指定已核验过主机密钥的 SSH 主机，并按需设置 `RECALL_REMOTE_PROFILE`。来源端先通过 `--wanted` 查询，再交给 `--context` 处理。

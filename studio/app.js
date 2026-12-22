@@ -1485,29 +1485,40 @@ function reviewInbox() {
   function renderQueue() {
     if (!live() || busy) return;
     const items = store.notes.filter(n => n.owner === store.user && n.scope === "private" && n.status === "draft");
-    const records = new Map([...(store.draft_reviews || []), ...(store.decisions?.items || [])].filter(r=>noteFor(r.id)?.revision===r.revision).map(r=>[r.id,r]));
-    const labels = {manual:"模型建议复核",protected:"敏感决定",boundary:"外发受限",insufficient:"依据不足",
+    const records = new Map();
+    for (const r of [...(store.draft_reviews || []), ...(store.decisions?.items || [])]) {
+      if (noteFor(r.id)?.revision===r.revision) records.set(r.id, {...records.get(r.id), ...r});
+    }
+    const labels = {pending:"待审",approved:"已生效",archived:"已归档",merged:"已合并",duplicate:"重复归档",manual:"模型建议复核",protected:"敏感决定",boundary:"外发受限",insufficient:"依据不足",
       conflict:"可能冲突",budget:"预算不足",failed:"审核中断",stale:"条件变更",running:"审核中",queued:"排队中"};
     const resolved = [...records.values()].filter(r=>{
       const n=noteFor(r.id);
       return n && n.revision===r.revision && n.scope==="private" && n.owner===store.user &&
-        ((r.state==="approved" && n.status==="active") || (["duplicate","archived"].includes(r.state) && n.status==="archived"));
+        ((r.state==="approved" && n.status==="active") || (["duplicate","archived","merged","failed","pending"].includes(r.state) && n.status==="archived"));
     });
     const recent=box.querySelector(".ri-auto");
-    recent.innerHTML=resolved.length ? `<div class="ri-summary"><b>已处理 · ${resolved.length}</b>
-      <select aria-label="已处理草稿">${resolved.map((r,i)=>`<option value="${i}">${r.state==="approved"?"已生效":r.state==="archived"?"已归档":"重复归档"}${r.reason?" · "+esc(r.reason):""} · ${esc(noteFor(r.id).title)}</option>`).join("")}</select>
+    recent.innerHTML=resolved.length ? `<div class="ri-summary"><b>审核记录 · ${resolved.length}</b>
+      <select aria-label="草稿审核记录">${resolved.map((r,i)=>`<option value="${i}">${esc(labels[r.state] || "待审")}${r.model?" · "+esc(r.model):""}${r.reason?" · "+esc(r.reason):""} · ${esc(noteFor(r.id).title)}</option>`).join("")}</select>
       <button class="action" data-view>查看依据</button><button class="action" data-undo>撤销处理</button></div>` : "";
     if (resolved.length) {
-      const chosen=()=>noteFor(resolved[Number(recent.querySelector("select").value)].id);
+      const decision=()=>resolved[Number(recent.querySelector("select").value)];
+      const chosen=()=>noteFor(decision().id);
+      const canChange=()=>!["merged","pending","failed"].includes(decision().state);
       recent.querySelector("[data-view]").onclick=()=>historyFor(chosen().id);
       const undo = recent.querySelector("[data-undo]");
       function updateAction() {
-        undo.textContent = !store.decisions?.delegated ? "撤销处理" :
+        undo.hidden = !canChange() && !(decision().state==="merged" && decision().related_id && noteFor(decision().related_id));
+        undo.textContent = decision().state==="merged" ? "查看合并结果" : !store.decisions?.delegated ? "撤销处理" :
           chosen().record ? "查看档案" : chosen().status==="active" ? "撤销生效" : "恢复生效";
       }
       updateAction();
       recent.querySelector("select").onchange=updateAction;
       undo.onclick=()=>{
+        if (!canChange()) {
+          const r=decision();
+          if (r.state==="merged" && r.related_id && noteFor(r.related_id)) historyFor(r.related_id);
+          return;
+        }
         const note=chosen();
         if (store.decisions?.delegated && note.record) return historyFor(note.id);
         change(note,store.decisions?.delegated ? note.status==="active"?"archived":"active" : "draft",note.id);
@@ -1553,7 +1564,7 @@ function reviewInbox() {
     detail.innerHTML = `
       <div class="ri-label">${project ? "项目草稿" : esc(kinds[n.kind])} · 仅自己可见 · 尚未生效</div>
       <h3>${esc(n.title)}</h3>
-      ${reason ? `<div class="ri-why"><strong>${check.model ? "SOTA 审核" : "本地检查"} · ${esc(labels[check.state] || "待复核")}</strong> · ${esc(check.count)} 条来源${check.contextual?" · 已核对原始上下文":""}<p>${esc(reason)}</p></div>` : ""}
+      ${reason ? `<div class="ri-why"><strong>${check.model ? esc(check.model) : "本地检查"} · ${esc(labels[check.state] || "待复核")}</strong>${Number.isInteger(check.count)?" · "+esc(check.count)+" 条来源":""}${check.contextual?" · 已核对原始上下文":""}<p>${esc(reason)}</p></div>` : ""}
       <small>${esc(n.client)} · ${esc(n.owner)} · ${dossierTime(n.updated)} · v${esc(n.revision)}</small>
       <p class="bodycopy">${esc(n.body)}</p>
       ${privateRecord(n) ? `<p>主题 · ${esc(n.record.topic)}　分支 · ${esc(n.record.branch || "未指定")}</p><p>证据 · ${esc(n.record.evidence || "未提供")}</p>` : ""}

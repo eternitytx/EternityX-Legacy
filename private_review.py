@@ -37,7 +37,7 @@ archive + temporary/obsolete 表示一次性操作或已被新决定覆盖。证
 
 
 def _original(db, who, uid):
-    """A single prior local action, unchanged content and no prior model result."""
+    """A single local closure, unchanged content and no prior model decision."""
     import draft_review
     row = db.execute("""SELECT n.*, r.record AS first_record FROM notes n
         JOIN revisions r ON r.note=n.id AND r.revision=1
@@ -50,9 +50,26 @@ def _original(db, who, uid):
         AND a.model='' AND a.job=''
         AND NOT EXISTS(SELECT 1 FROM astra_dispositions z WHERE z.target=n.id
              AND z.lane='draft' AND (z.revision>1 OR z.model<>''))
-        AND NOT EXISTS(SELECT 1 FROM draft_results d WHERE d.note=n.id AND d.model<>'')
-        AND NOT EXISTS(SELECT 1 FROM draft_checks d WHERE d.note=n.id AND d.model<>'')
-        """, (*who, uid)).fetchone()
+        AND NOT EXISTS(
+            -- A retry can have a real model receipt. Check both histories:
+            -- attach replaces the live job, but keeps the prior draft_result.
+            SELECT 1 FROM (
+                SELECT project,owner,note,job,state,model FROM draft_results WHERE note=? AND model<>''
+                UNION ALL
+                SELECT project,owner,note,job,state,model FROM draft_checks WHERE note=? AND model<>''
+            ) d WHERE NOT EXISTS(
+                SELECT 1 FROM astra_review_log j
+                JOIN agent_ledger l ON l.project=j.project AND l.owner=j.owner
+                    AND l.job=j.job AND l.provider='astra' AND l.status IN ('ok','error','invalid')
+                JOIN agent_dispatch s ON s.job=l.job AND s.provider=l.provider
+                WHERE j.project=n.project AND j.owner=n.owner AND j.target=n.id
+                    AND d.project=j.project AND d.owner=j.owner AND d.note=j.target
+                    AND d.state='failed' AND d.job=j.job AND d.model=j.model AND s.returned_model=j.model
+                    AND j.lane='draft' AND j.revision=2 AND j.result_revision=2
+                    AND j.state='retry' AND j.attempt>0 AND j.evidence<>'' AND j.grant_hash=?
+            )
+        )
+        """, (*who, uid, uid, uid, journal.epoch(db, who))).fetchone()
     if not row:
         return False
     first = json.loads(row["first_record"])
@@ -131,31 +148,46 @@ def attach(db, who, queue, proof):
 
 
 
+def _proof_key(proof):
+    return journal.digest({k: proof.get(k) for k in
+                           ("digest", "event", "sources", "context_hash", "workspace", "at")})
+
+
+def _reviewed_source(db, who, uid, state):
+    """Check the historical model receipt and today's permission independently."""
+    import astra_decisions
+    import draft_review
+
+    receipt = db.execute("""SELECT d.job,d.proof,e.client,d.model,s.returned_model,l.model AS requested
+        FROM draft_checks d JOIN memory_events e ON e.note=d.note AND e.project=d.project
+            AND e.owner=d.owner AND e.revision=1 AND e.source='writer' AND e.status='draft'
+        JOIN agent_ledger l ON l.job=d.job AND l.project=d.project AND l.owner=d.owner
+        JOIN agent_dispatch s ON s.job=d.job AND s.provider=l.provider
+        JOIN learn_clients a ON a.project=e.project AND a.owner=e.owner AND a.client=e.client
+        WHERE d.project=? AND d.owner=? AND d.note=? AND d.state=? AND d.token=?
+        AND a.channel='codex' AND a.enabled=1 AND l.provider='astra' AND l.status='ok'
+        AND s.diagnostic IS NULL""", (*who, uid, state, draft_review.token(db, who))).fetchone()
+    if (not receipt or not receipt["model"] or receipt["model"] != receipt["returned_model"]
+            or receipt["model"] not in agent_models.versions(receipt["requested"])
+            or not astra_decisions._allowed(db, who, receipt["client"])):
+        return None
+    return receipt
+
+
 def _approved_context(db, who, source, r, proof):
     """A previous private receipt can be compared under its *current* review grant.
 
     Do not require (or confer) a separate instant-link subscription. Never re-use
     the user's original turns as history. Only the unedited approved note qualifies.
     """
-    import astra_decisions
     import draft_review
     import managed_evidence
     import private_review_apply as apply
 
     if r["workspace"] != proof["workspace"]:
         return None
-    receipt = db.execute("""SELECT d.proof,e.client,d.model,s.returned_model,l.model AS requested
-        FROM draft_checks d JOIN memory_events e ON e.note=d.note AND e.project=d.project
-            AND e.owner=d.owner AND e.revision=1 AND e.source='writer' AND e.status='draft'
-        JOIN agent_ledger l ON l.job=d.job AND l.project=d.project AND l.owner=d.owner
-        JOIN agent_dispatch s ON s.job=d.job AND s.provider=l.provider
-        JOIN learn_clients a ON a.project=e.project AND a.owner=e.owner AND a.client=e.client
-        WHERE d.project=? AND d.owner=? AND d.note=? AND d.state='approved' AND d.token=?
-        AND a.channel='codex' AND a.enabled=1 AND l.provider='astra' AND l.status='ok'
-        AND s.diagnostic IS NULL""", (*who, r["id"], draft_review.token(db, who))).fetchone()
-    if (not receipt or not receipt["model"] or receipt["model"] != receipt["returned_model"]
-            or receipt["model"] not in agent_models.versions(receipt["requested"])
-            or not astra_decisions._allowed(db, who, receipt["client"])):
+    receipt = _reviewed_source(db, who, r["id"], "approved")
+    if not receipt:
         return None
     old = json.loads(receipt["proof"])
     if (old.get("evidence") != "verified" or old.get("supported") is not True
@@ -170,6 +202,161 @@ def _approved_context(db, who, source, r, proof):
     if meta or managed_evidence.has_brief(db, who, target):
         return None
     return dict(title=r["title"], paragraphs=[r["body"]], at=old["at"])
+
+
+def _legacy_summary(db, who, queue, approved, p):
+    """Recover the exact old daily projection, never infer a user turn from spans."""
+    from datetime import datetime
+    import re
+    import daily_full
+    import daily_sources
+    import instant_links
+    import memory_events
+    from private_review_apply import _require as require
+
+    require(set(p) == {"id", "event", "digest", "sources", "count", "workspace", "topic",
+                       "supported", "matched", "at", "date"}
+            and approved["revision"] == 2 and approved["kind"] == "decision"
+            and all(re.fullmatch("[a-f0-9]{64}", p[k]) for k in ("event", "digest", "sources"))
+            and type(p["count"]) is int and 1 <= p["count"] <= 64
+            and re.fullmatch(r"[\w .-]{0,36}", p["topic"])
+            and len(p["at"]) <= 40 and datetime.fromisoformat(p["at"]).tzinfo
+            and datetime.fromisoformat(p["at"]).date().isoformat() == p["date"]
+            and type(p["matched"]) is list and p["matched"] and daily_full.access(db, who, queue))
+    event = memory_events.lookup(db, who, approved["id"], 2)
+    # Recheck the original event sequence, not the time of the later merge.
+    offset = instant_links.approved_draft(db, who, event, approved)
+    require(offset)
+    item = daily_sources.prepare(dict(approved, event=event, offset=offset, life="current"), "redacted", 1)
+    summary, = item["paragraphs"]
+    end = 0
+    for start, length in p["matched"]:
+        require(type(start) is int and type(length) is int and start >= end
+                and 2 <= length <= 16 and start + length <= len(summary))
+        end = start + length
+    return summary
+
+
+def _merged_context(db, who, queue, source, r, proof, hints):
+    """Prove the entire append chain. Never recover a partial paragraph or raw user turn."""
+    import draft_review
+    import file_guard
+    import learn_store
+    import managed_evidence
+    import memory_events
+    import private_review_apply as apply
+    import review_evidence
+
+    require = apply._require
+    root = r["id"]
+    target, meta = apply._target(db, who, source, None, root, r["revision"], "duplicate")
+    require(not meta and not managed_evidence.has_brief(db, who, target))
+    epoch = journal.epoch(db, who)
+    require(epoch and r["workspace"] == proof["workspace"])
+    seen = set()
+    topics = {proof["topic"]} - {""}
+
+    def revision(uid, rev, previous, action, batch, **change):
+        event = memory_events.lookup(db, who, uid, rev)
+        require(event and event["scope"] == "private" and event["source"] == "system"
+                and event["previous_revision"] == rev - 1 and event["action"] == action
+                and event["status"] == change["status"] and event["batch"] == batch)
+        saved = db.execute("SELECT record FROM revisions WHERE note=? AND revision=?", (uid, rev)).fetchone()
+        require(saved and not file_guard.known(saved[0]))
+        record = json.loads(saved[0])
+        require(record == dict(previous, revision=rev, updated=record["updated"], **change))
+        return record
+
+    def component(uid, link=0):
+        require(uid not in seen and hints.get(uid, 1) > 0)
+        seen.add(uid)
+        state = "declined" if link else "approved"
+        receipt = _reviewed_source(db, who, uid, state)
+        require(receipt)
+        p = json.loads(receipt["proof"])
+        legacy = "matched" in p
+        if legacy:
+            require(not link and "archive" not in p)
+        else:
+            require(draft_review.valid_receipt({k: v for k, v in p.items() if k != "archive"})
+                    and p["evidence"] == "verified")
+        require(p["supported"] is True and p["id"] == uid
+                and p["workspace"] == proof["workspace"] and p.get("archive", 2) == 2)
+        if p["topic"]:
+            topics.add(p["topic"])
+            require(len(topics) == 1 and review_evidence._safe_field(p["topic"]))
+        origin = memory_events.lookup(db, who, uid, 1)
+        apply._writer(db, who, origin)
+        require(origin["action"] == "create" and origin["status"] == "draft"
+                and origin["source_event"] == p["event"] and origin["client"] == receipt["client"])
+        saved = db.execute("SELECT record FROM revisions WHERE note=? AND revision=1", (uid,)).fetchone()
+        require(saved and not file_guard.known(saved[0]))
+        original = json.loads(saved[0])
+        require((original["project"], original["owner"]) == who and original["id"] == uid
+                and original["revision"] == 1 and original["scope"] == "private"
+                and original["status"] == "draft" and original["related"] == "[]"
+                and original["idem"] == p["event"] and draft_review.fingerprint(original) == p["digest"]
+                and learn_store.branch_of(original) == learn_store.branch_of(source)
+                and managed_evidence.branch(original) == managed_evidence.branch(dict(source))
+                and review_evidence.safe(original))
+        require(not db.execute("""SELECT 1 FROM project_records WHERE note=?
+                UNION ALL SELECT 1 FROM catalog_exclusions WHERE project=? AND owner=? AND note=?""",
+                (uid, *who, uid)).fetchone())
+        if memory_events._has(db, "r02_fields"):
+            require(not db.execute("SELECT 1 FROM r02_fields WHERE note=?", (uid,)).fetchone())
+        prior = original
+        if "archive" in p:
+            require(db.execute("""SELECT 1 FROM revisions WHERE note=? AND revision=2
+                                AND actor='Recall 本地终审'""", (uid,)).fetchone())
+            prior = revision(uid, 2, original, "archive", "", status="archived")
+        rev = prior["revision"] + 1
+        vote = journal.last(db, who, uid)
+        if vote:
+            require(not legacy)
+            require(vote["job"] == receipt["job"] and vote["state"] == "final"
+                    and vote["model"] == receipt["model"] and vote["grant_hash"] == epoch
+                    and vote["revision"] == rev - 1 and vote["result_revision"] == rev
+                    and vote["evidence"] == _proof_key(p))
+            require(db.execute("""SELECT 1 FROM astra_dispositions WHERE project=? AND owner=?
+                AND lane='draft' AND target=? AND revision=? AND outcome=? AND model=? AND job=?""",
+                (*who, uid, rev - 1, vote["outcome"], vote["model"], vote["job"])).fetchone())
+        if link:
+            require(vote and vote["outcome"] in ("merge", "supplement") and vote["related_id"] == root
+                    and vote["related_revision"] == link)
+            archived, extra, _ = apply._head(db, who, uid, rev, "archived")
+            require(not extra and archived == revision(uid, rev, prior, "archive", origin["id"],
+                                                       status="archived", related=json.dumps([root])))
+            require(review_evidence._project_allowed(db, who, archived, p["topic"], (), True))
+            return archived, p, origin["id"]
+        # Legacy approvals have a verified model dispatch but no journal or
+        # batch. A missing journal for a newer approval cannot satisfy this.
+        require(not vote or vote["outcome"] in ("accept", "replace"))
+        approved = revision(uid, rev, prior, "restore" if rev == 3 else "confirm",
+                            origin["id"] if vote else "", status="active")
+        if p["topic"]:
+            from ranking import normalize
+            topic = "".join(normalize(p["topic"]).split())
+            require(not any("".join(normalize(t).split()) in topic for t, in db.execute(
+                "SELECT topic FROM project_briefs WHERE project=? AND owner=?", who)))
+        summary = _legacy_summary(db, who, queue, approved, p) if legacy else approved["body"]
+        return approved, p, summary
+
+    head, first, summary = component(root)
+    summaries = [summary]
+    latest = first["at"]
+    same = first["sources"] == proof["sources"]
+    require(head["revision"] < target["revision"])
+    for uid, rev in db.execute("""SELECT target,related_revision FROM astra_review_log
+            WHERE project=? AND owner=? AND lane='draft' AND related_id=? AND state='final'
+            AND outcome IN ('merge','supplement') ORDER BY related_revision""", (*who, root)):
+        require(rev == head["revision"] + 1 and rev <= target["revision"])
+        archive, p, batch = component(uid, rev)
+        head = revision(root, rev, head, "merge", batch, status="active", body=head["body"] + "\n" + archive["body"])
+        summaries.append(archive["body"])
+        latest = max(latest, p["at"])
+        same |= p["sources"] == proof["sources"]
+    require(head == target and review_evidence.safe(target))
+    return dict(title=target["title"], paragraphs=["\n".join(summaries)], at=latest, same_source=same)
 
 
 def related(db, who, queue, note, proof):
@@ -217,19 +404,32 @@ def related(db, who, queue, note, proof):
             hits.append((weight, r))
     history, refs = [], {}
     hints = managed_evidence.weights(db, who)
+    # A missing event and a missing journal are each grounds to suppress
+    # the chain. Neither should send it down the ordinary single-note path.
+    joined = {uid for uid, in db.execute("""SELECT related_id FROM astra_review_log
+        WHERE project=? AND owner=? AND lane='draft' AND state='final'
+        AND outcome IN ('merge','supplement')""", who)}
     used = 0
     for _, r in sorted(hits, key=lambda x: x[0], reverse=True)[:32]:
-        try:
-            live = daily_sources.source(db, who, queue, r["id"], r["revision"], hints)
-            if live["event"]["source"] == "historical" or evolution.auto_locked(db, who, r["id"], r["revision"]):
+        if r["id"] in joined or db.execute("""SELECT 1 FROM memory_events WHERE project=? AND owner=?
+                AND note=? AND source='system' AND action='merge'""", (*who, r["id"])).fetchone():
+            try:
+                item = _merged_context(db, who, queue, note, r, proof, hints)
+            except (agent_tools.Obsolete, PermissionError, ValueError, TypeError, KeyError, AttributeError):
+                # No fallback to a single-source interpretation of a joined note.
                 continue
-            item = daily_sources.prepare(live, "redacted", 1)
-        except agent_tools.Obsolete:
-            item = _approved_context(db, who, note, r, proof)
-            if not item:
+        else:
+            try:
+                live = daily_sources.source(db, who, queue, r["id"], r["revision"], hints)
+                if live["event"]["source"] == "historical" or evolution.auto_locked(db, who, r["id"], r["revision"]):
+                    continue
+                item = daily_sources.prepare(live, "redacted", 1)
+            except agent_tools.Obsolete:
+                item = _approved_context(db, who, note, r, proof)
+                if not item:
+                    continue
+            except PermissionError:
                 continue
-        except PermissionError:
-            continue
         excerpt = item["paragraphs"][0]
         if not review_evidence.safe(dict(title=item["title"], body=excerpt)):
             continue
@@ -238,7 +438,7 @@ def related(db, who, queue, note, proof):
         ref = "R" + str(len(history) + 1)
         refs[ref] = (r["id"], r["revision"])
         history.append(dict(ref=ref, title=item["title"], text=excerpt, updated=item.get("at", r["updated"]),
-                            same_source=r["sources"] == proof["sources"]))
+                            same_source=item.get("same_source", r["sources"] == proof["sources"])))
         used += len(excerpt)
         if len(history) == 6:
             break
@@ -305,8 +505,7 @@ def claim(db, who, queue, row, turns):
     """Hold the writer only for the job claim and charge reservation."""
     proof = json.loads(row["proof"])
     journal.start(db, who, row["note"], proof.get("archive", 1), row["job"],
-                  evidence=journal.digest({k: proof.get(k) for k in
-                      ("digest", "event", "sources", "context_hash", "workspace", "at")}))
+                  evidence=_proof_key(proof))
     try:
         prepared = plan(db, who, queue, row, turns)
     except (ValueError, PermissionError):

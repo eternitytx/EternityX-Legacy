@@ -133,6 +133,53 @@ class Review(unittest.TestCase):
                      "仅限本地，不涉及身份、权限或共享授权变更。", "不要交给外部模型，不准外发。"):
             self.assertFalse(review_evidence.summary_safe(dict(title="测试", body=text)))
 
+    def test_reported_retry_reselects_latest_only(self):
+        from test_agent_lookup import record
+
+        note = self.lab.save("青枫周报", "周报按周一开始分组。", status="draft", scope="private",
+                             kind="decision", record=record("反馈希望周报从周一开始分组。", stage="proposed"))
+        p = {"id": note["id"]}
+        self.lab.call.side_effect = agent_models.CallError("timeout", transport="connect")
+        self.assertTrue(astra_decisions.tick(self.lab.queue))
+        self.assertTrue(self.status(p)["retryable"])
+        self.assertFalse(astra_decisions.tick(self.lab.queue))
+        self.allow_retry()
+        self.lab.call.side_effect = lambda _, m, msg: agent_models.Reply({"decision": "accept"}, USAGE, m.model)
+        self.assertTrue(astra_decisions.tick(self.lab.queue))
+        self.assertEqual(self.status(p)["state"], "active")
+        self.assertFalse(astra_decisions.tick(self.lab.queue))
+        with self.store.db() as db:
+            self.assertEqual([r[0] for r in db.execute(
+                "SELECT state FROM astra_review_log WHERE target=? ORDER BY attempt", (note["id"],))],
+                ["retry", "final"])
+
+    def test_owner_history_prioritizes_new_receipt_over_local_archive(self):
+        import review_journal
+        from memory import new_id
+
+        p = self.lab.receipt()
+        uid = p["id"]
+        with self.store.db(True) as db:
+            note = dict(db.execute("SELECT * FROM notes WHERE id=?", (uid,)).fetchone())
+            note.update(status="archived", revision=2)
+            self.store._write_revision(db, dict(self.lab.admin, client="Recall 本地终审", id=""), note, None)
+            db.execute("INSERT INTO astra_dispositions VALUES(?,?,?,?,?,?,?,?,?)",
+                       (*self.who, "draft", uid, 1, "restricted", "", "", 1))
+            review_journal.start(db, self.who, uid, 2, new_id(), waiting=True)
+            owner = dict(private=True, project=self.who[0], user=self.who[1])
+            def receipt():
+                result = astra_decisions.history(db, owner, {uid:note})["items"]
+                self.assertEqual(len(result), 1)
+                return result[0]
+            self.assertEqual(receipt()["state"], "pending")
+            job = new_id()
+            review_journal.start(db, self.who, uid, 2, job)
+            review_journal.finish(db, job, "protected")
+            self.assertEqual(receipt()["state"], "failed")
+            self.assertEqual(receipt()["reason"], review_journal.WAIT["protected"])
+            self.assertNotIn("body", receipt())
+            self.assertFalse(astra_decisions.history(db, dict(owner, private=False), {uid:note}))
+
     def test_verified_receipt_reaches_paired_client(self):
         import pending_drafts
 

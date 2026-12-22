@@ -34,7 +34,7 @@ SHORTCUTS = {
 # Only the reviewed README artwork may enter an archive. Do not allow arbitrary screenshots.
 README_ART = {
     "docs/recall.svg": "e0fa6686f4814901285c635a627b3c7556b2e749797a2169c7157b5cb02debb0",
-    "docs/recall-studio.png": "cdd90cae82f955703e2d7692e1c173deaa0cc69f5587fcb17df6ad56dea7a25d",
+    "docs/recall-studio.png": "7e207348e150853f8e1d4eb9504d89b0b2732f7b6aaa10b339684a19012aaf16",
 }
 SPECIAL = {
     *README_ART,

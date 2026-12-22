@@ -96,7 +96,7 @@ class McpEndpoint:
 
     def draft_access(self, context):
         actor = context.request_context.request.scope["recall_actor"]
-        return "draft_search" in self.store.capabilities(actor)["features"]
+        return self.store.capabilities(actor)["features"]
 
     def backend(self, context):
         actor = context.request_context.request.scope["recall_actor"]
@@ -120,6 +120,9 @@ class McpEndpoint:
                 return {"items": self.store.search(actor, **body)}
             if path == "drafts/search":
                 return pending_drafts.search(self.store, actor, **body)
+            if path.startswith("drafts/") and path.endswith("/status"):
+                uid = path.removeprefix("drafts/").removesuffix("/status")
+                return pending_drafts.status(self.store, actor, uid)
             if path.startswith("drafts/"):
                 return pending_drafts.read(self.store, actor, path.split("/", 1)[1])
             if path == "images/search":

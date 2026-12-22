@@ -31,7 +31,8 @@ MAX_BYTES = 65536
 PRIVATE = tuple(IPv4Network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 ALLOWED = {
     "GET": re.compile(
-        r"/(?:health|openapi\.json|v1/(?:device-kit\.zip|capabilities|manifest|dossier|learning/status|(?:memories|library|drafts)/[0-9a-f]{32})|mcp/?)"
+        r"/(?:health|openapi\.json|v1/(?:device-kit\.zip|capabilities|manifest|dossier|learning/status|"
+        r"(?:memories|library)/[0-9a-f]{32}|drafts/[0-9a-f]{32}(?:/status)?)|mcp/?)"
     ),
     "POST": re.compile(r"/(?:v1/(?:device/connect|context(?:/start)?|learning(?:/activate|/device)?|ask|consult|handoff|search|classify|memories|(?:library|images|drafts)/search)|mcp/?)"),
     "DELETE": re.compile(r"/mcp/?"),

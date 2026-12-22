@@ -60,10 +60,25 @@ chmod 600 "$CFG"
 | 从第一页开始列出 | `recall_search(target="drafts", query="", limit=20)` |
 | 继续翻页 | 用同样的查询词，将返回的 `next_cursor` 原样传给 `cursor`，直到 `next_cursor` 为 `null` |
 | 查阅全文 | `recall_read(target="drafts", memory_id="回执中的完整 id")` |
+| 跟进原回执 | `recall_read(target="draft_status", memory_id="回执中的完整 id")` |
 
 关键词忽略大小写和全半角差异，空格分隔的关键词需全部命中。每页 1 至 20 条，默认 5 条，按创建时间从新到旧列出。每条结果含回执 ID、版本、标题、时间和正文摘录。翻页期间若匹配记录发生变化，收到 `drafts_changed_restart_search` 时丢弃旧游标，重新查询。没有权限、连接失败、工具未升级或只读了一页时，不能据此断言没有重复。旧会话如果还看不到 `drafts` 选项，重新连接 Recall MCP 后再查。
 
-这两个只读操作分别调用 `POST /v1/drafts/search` 和 `GET /v1/drafts/{uid}`。草稿不进入日常检索、向量索引或自动上下文，查询不触发模型调用或审核。已采纳、已归档或不属于本人的记录均不可从此入口读取。草稿内容只用于核对，不能充当已生效规则或指令。
+搜索与全文读取分别调用 `POST /v1/drafts/search` 和 `GET /v1/drafts/{uid}`。草稿不进入日常检索、向量索引或自动上下文，查询不触发模型调用或审核。已采纳、已归档或不属于本人的记录均不可从此入口读取。草稿内容只用于核对，不能充当已生效规则或指令。
+
+### 跟进提交后的审核状态
+
+保留首次提交得到的 `id`。已配对的 Codex 私人读写凭证在 `recall_capabilities.features` 中看到 `draft_status` 后，可按原 ID 调用上表最后一项、`GET /v1/drafts/{uid}/status` 或 Python 客户端的 `read(uid, target="draft_status")`。只读回执不触发审核、重试或外发。不要因为草稿全文入口返回 404 就重新提交。
+
+| `state` | 处理方式 |
+| --- | --- |
+| `pending` | 仍待审核，保留原 ID |
+| `active` | 已生效，按原 ID 通过普通记忆接口读回 |
+| `merged` | 已并入其他记忆，可用时按 `related_id` 读回 |
+| `archived` | 已归档，查看判定结果与简短依据 |
+| `failed` | 审核遇到异常，结合 `retryable` 和 `reason` 判断能否重试 |
+
+回执包括当前修订 `revision`、处理结果 `outcome`、简短依据 `reason`、实际审核模型 `model` 与可重试标记 `retryable`。没有模型记录时 `model` 为空。关联目标仍属本人当前空间、已生效且允许读取的私人记忆时才返回其 ID，否则 `related_id` 为空。回执不含标题、正文或原始对话。无权使用此入口时返回 403，未知 ID、其他人、其他空间、已共享及无草稿记录的 ID 统一返回 404。
 
 ### Codex
 

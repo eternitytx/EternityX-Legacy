@@ -28,7 +28,7 @@ def create(config):
 
     enabled = api.allow_consult and ask.private_client(rights)
     register_tools(server, rights["access"], lambda ctx: route, consult=consult if enabled else None,
-                   draft_access=lambda _: "draft_search" in rights.get("features", ()))
+                   draft_access=lambda _: rights.get("features", ()))
     return server
 
 

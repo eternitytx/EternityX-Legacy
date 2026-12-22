@@ -3,6 +3,7 @@
 import hashlib
 import hmac
 import json
+import unicodedata
 
 from adapters.recall import drafts
 from file_guard import known, local_scan
@@ -27,10 +28,14 @@ def allowed(db, actor):
     """, (actor["id"], actor["hash"], actor["user"], actor["project"])).fetchone())
 
 
-def _rows(db, actor, uid=None):
+def _authorize(db, actor):
     db.execute("BEGIN")
     if not allowed(db, actor):
         raise PermissionError("仅限本人当前空间已配对的 Codex。")
+
+
+def _rows(db, actor, uid=None):
+    _authorize(db, actor)
     sql = """SELECT id,title,body,kind,status,scope,revision,created,updated FROM notes
              WHERE project=? AND owner=? AND status='draft' AND scope='private'"""
     args = (actor["project"], actor["user"])
@@ -56,6 +61,52 @@ def read(store, actor, uid):
         if not row:
             raise LookupError("draft_not_found")
         return dict(_project(row), target="drafts", notice=drafts.NOTICE)
+
+
+def _protected(text):
+    normal = unicodedata.normalize("NFKC", text)
+    return not drafts.safe(text) or known(text) or (normal != text and known(normal))
+
+
+def status(store, actor, uid):
+    """A receipt for an owned private submission, never an archived content reader."""
+    import astra_decisions
+
+    drafts.identifier(uid)
+    who = actor["project"], actor["user"]
+    with store.db() as db, local_scan():
+        _authorize(db, actor)
+        row = db.execute("""
+            SELECT n.status,n.revision FROM notes n
+            WHERE n.project=? AND n.owner=? AND n.id=? AND n.scope='private'
+              AND (n.status='draft' OR EXISTS(
+                SELECT 1 FROM memory_events e WHERE e.note=n.id AND e.project=n.project
+                AND e.owner=n.owner AND e.scope='private' AND e.status='draft'))
+        """, (*who, uid)).fetchone()
+        if not row:
+            raise LookupError("draft_not_found")
+        info = astra_decisions.review_status(db, who, uid)
+        if info is None:
+            state = "pending" if row["status"] == "draft" else row["status"]
+            info = dict(state=state, outcome="", reason="", model="", related_id="", retryable=False)
+        # An old link cannot carry permission to read the target. Recheck both
+        # ends in this snapshot, even if the decision was already authorized.
+        related = info["related_id"]
+        if related:
+            target = db.execute("""
+                SELECT title,body FROM notes WHERE project=? AND owner=? AND id=?
+                  AND scope='private' AND status='active'
+            """, (*who, related)).fetchone()
+            if not target or related == uid or any(_protected(value) for value in (*target, related)):
+                info = dict(info, related_id="")
+        result = dict(info, id=uid, target="draft_status", revision=row["revision"])
+        try:
+            drafts.check_status(result, uid)
+        except drafts.DraftError:
+            raise PermissionError("审核回执不可用") from None
+        if any(_protected(value) for value in result.values() if isinstance(value, str)):
+            raise PermissionError("审核回执不可用")
+        return result
 
 
 def _excerpt(body, words):

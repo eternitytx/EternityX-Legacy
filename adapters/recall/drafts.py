@@ -32,7 +32,7 @@ def payload(query, limit=5, *, cursor="", target="drafts"):
 
 
 def identifier(memory_id, *, target="drafts"):
-    if target != "drafts" or not isinstance(memory_id, str) or not ID.fullmatch(memory_id):
+    if target not in ("drafts", "draft_status") or not isinstance(memory_id, str) or not ID.fullmatch(memory_id):
         raise ValueError("invalid_draft_id")
     return memory_id
 
@@ -52,8 +52,27 @@ def _check(row, field, uid=None):
         raise DraftError("invalid_draft_response")
 
 
-def request(backend, *, search=None, uid=None):
+def check_status(row, uid):
+    """Strict metadata-only contract. Never accept a note body from a status route."""
+    fields = {"target", "id", "revision", "state", "outcome", "model", "reason", "related_id", "retryable"}
+    if (not isinstance(row, dict) or row.keys() != fields
+            or row["target"] != "draft_status" or row["id"] != uid
+            or type(row["revision"]) is not int or row["revision"] < 1
+            or row["state"] not in ("pending", "active", "merged", "archived", "failed")
+            or type(row["retryable"]) is not bool
+            or not isinstance(row["related_id"], str)
+            or (row["related_id"] and (not ID.fullmatch(row["related_id"]) or row["related_id"] == uid))
+            or not all(isinstance(row[key], str) and len(row[key]) <= limit and row[key].isprintable()
+                       and safe(row[key]) for key, limit in (("outcome", 64), ("model", 128), ("reason", 512)))):
+        raise DraftError("invalid_draft_response")
+    return row
+
+
+def request(backend, *, search=None, uid=None, status=False):
     try:
+        if status:
+            identifier(uid)
+            return check_status(backend("drafts/" + uid + "/status"), uid)
         result = backend("drafts/" + uid) if uid else backend("drafts/search", search)
         if not isinstance(result, dict) or result.get("target") != "drafts" or result.get("notice") != NOTICE:
             raise DraftError("invalid_draft_response")

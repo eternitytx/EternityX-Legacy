@@ -276,7 +276,7 @@ class Store:
             with self.db() as db:
                 db.execute("BEGIN")
                 if pending_drafts.allowed(db, c):
-                    extra.extend(("draft_search", "draft_read"))
+                    extra.extend(("draft_search", "draft_read", "draft_status"))
         return {
             "features": [
                 "context",

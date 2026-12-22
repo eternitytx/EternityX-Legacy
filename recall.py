@@ -238,6 +238,7 @@ def app_for(store, port, network=None, *, agent_providers=None):
                 "read": "GET /v1/memories/{uid}",
                 "draft_search": "POST /v1/drafts/search",
                 "draft_read": "GET /v1/drafts/{uid}",
+                "draft_status": "GET /v1/drafts/{uid}/status",
                 "library_search": "POST /v1/library/search",
                 "image_search": "POST /v1/images/search",
                 "library_read": "GET /v1/library/{uid}",
@@ -371,6 +372,14 @@ def app_for(store, port, network=None, *, agent_providers=None):
             return pending_drafts.read(store, c, uid)
         except LookupError:
             raise HTTPException(404, "没有可读取的待审草稿") from None
+
+    @app.get("/v1/drafts/{uid}/status")
+    def draft_status(uid: str, c=Depends(actor)):
+        """Check a private receipt without returning the original draft or evidence."""
+        try:
+            return pending_drafts.status(store, c, uid)
+        except LookupError:
+            raise HTTPException(404, "没有可读取的审核回执") from None
 
     @app.post("/v1/library/search")
     def search_documents(p: Ask, c=Depends(actor)):

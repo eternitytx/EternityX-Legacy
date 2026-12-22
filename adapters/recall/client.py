@@ -451,6 +451,10 @@ class Recall:
     def read(self, memory_id, *, target="memories"):
         if not re.fullmatch(r"[a-f0-9]{32}", memory_id):
             raise ValueError("Invalid memory id")
+        if target == "draft_status":
+            from . import drafts
+
+            return drafts.request(self.request, uid=memory_id, status=True)
         if target not in ("memories", "library"):
             raise ValueError("Unsupported record type")
         return self.request(target + "/" + memory_id)

@@ -34,7 +34,7 @@ duplicate + equivalent 为同义重复，无新增信息。上述四种关联决
 reject 必须指出最关键的一处缺证。target 选 claims 中具体分句的编号，ground 选 gaps 中的原因代码加冒号和最相关的本人原话编号。
 例如 C3、scope:U2 表示第 2 条原话不支持第 3 分句扩大适用范围。只有全部原话均未提到该事实才选 absent:U0。
 〔本地隔离〕不构成证据，禁止猜测、拼接或复原。若可见原话已独立支持正常需求，照常判断。
-不得把缺少原始材料或本地隔离的内容当作否定证据。若判断依赖缺失部分，选 retry。
+不得把缺少原始材料或本地隔离的内容当作否定证据。若判断依赖缺失部分，选 retry。拒绝时不可使用其他动作的 ground。
 archive + temporary/obsolete 表示一次性操作或已被新决定覆盖。证据暂时不足或指代待确认用 retry + uncertain。
 不得凭敏感词、字数、日期、摘要格式或记忆类型决定价值。仅返回约定 JSON。"""
 
@@ -606,7 +606,9 @@ def validated_vote(item, refs, message):
     ref = item["target"]
     if ref not in context["claims"]:
         return None
-    key, _, source = item["ground"].partition(":")
+    key, separator, source = item["ground"].partition(":")
+    if not separator or key not in journal.GAPS or not source:
+        return None
     reason = journal.rejection_reason(ref, key, source)
     ground = {"conflict": "contradicted", "speaker": "attribution"}.get(key, "unsupported")
     return "reject", ground, ("", 0), reason
@@ -727,4 +729,17 @@ def deliver(queue, who, proof, turns):
         prepared = claim(db, who, queue, row, turns)
     if prepared is None:
         return True
-    return dispatch(queue, who, row, turns, prepared)
+    try:
+        return dispatch(queue, who, row, turns, prepared)
+    except Exception:
+        # A lost response cannot be reported as a rejection. Retain the budget
+        # reservation and isolate this job so other receipts can still run.
+        with queue.store.db(True) as db:
+            job = row["job"]
+            cursor = db.execute("""UPDATE agent_ledger SET status='interrupted'
+                WHERE project=? AND owner=? AND job=? AND provider='astra' AND status='running'""",
+                (*who, job))
+            if cursor.rowcount != 1:
+                raise
+            hold(db, row, "interrupted")
+        return True

@@ -297,9 +297,10 @@ def status(db, who, uid):
     return None
 
 
-def record_step(db, who, job, index, step, actual):
+def record_step(db, who, job, index, step, actual, bindings=None):
     """A closed receipt in its own lane, stripped with other review data."""
-    meta = json.dumps([step["focus"], step["goal"], step["result"]], separators=(",", ":"))
+    seals = {k: digest(bindings[k]) for k in step["result"] if bindings and k in bindings}
+    meta = json.dumps([step["focus"], step["goal"], step["result"], seals], separators=(",", ":"))
     inserted = db.execute("""INSERT INTO astra_review_log
         SELECT ?,project,owner,'investigation',target,revision,grant_hash,evidence,?,
         'observed',?,?,?,'',0,result_revision,0,? FROM astra_review_log
@@ -321,7 +322,7 @@ def trace(db, who, uid):
                                          row["grant_hash"], row["evidence"])).fetchone()
         if not rec:
             break
-        focus, _, results = json.loads(rec["reason"])
+        focus, _, results = json.loads(rec["reason"])[:3]
         steps.append(dict(tool=rec["outcome"], focus=focus, count=len(results)))
     if steps and row["state"] == "final":
         steps.append(dict(tool="verified", focus="", count=1))

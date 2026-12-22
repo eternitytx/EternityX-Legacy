@@ -36,5 +36,7 @@ class ReviewTools(unittest.TestCase):
         self.assertEqual(targets, dict(refs, R2=("new", 1)))
         self.assertEqual(out, first + [dict(ref="R2", text="新")])
         self.assertEqual(len(first), 1)
+        expanded, bound = tools.extend(first, refs, found, more, limit=12000)
+        self.assertEqual([bound[r["ref"]][0] for r in expanded], ["old", "long", "new"])
         with self.assertRaises(ValueError):
             tools.extend(first, refs, found, dict(more, R1=("old", 3)))

@@ -651,6 +651,7 @@ def operator():
     def runtime():
         providers = agent_config.load()
         return SimpleNamespace(owner=user, store=store, refresh_draft_config=runtime,
+            review_support=batch.get("support", {}),
             providers_for=lambda scope: providers if scope == who else {},
             review_models=agent_config.load(reviews=True))
 
@@ -658,7 +659,16 @@ def operator():
         with store.db() as db:
             db.execute("PRAGMA query_only=ON")
             queue = runtime()
-            print(json.dumps(dict(wanted=wanted(db,who,queue,batch["ids"]), delegated=delegated(db,who,queue))))
+            import review_sources
+            from file_guard import local_scan
+            ids = wanted(db, who, queue, batch["ids"])
+            answer = dict(wanted=ids, delegated=delegated(db, who, queue))
+            if answer["delegated"]:
+                answer["supports_peers"] = True
+                if batch.get("seeds"):
+                    with local_scan():
+                        answer["peers"] = review_sources.requested(db, who, queue, ids, batch["seeds"])
+            print(json.dumps(answer))
         return
     if sys.argv[1:] in (["--context"], ["--reassess"]):
         import os

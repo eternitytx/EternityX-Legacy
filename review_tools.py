@@ -28,7 +28,14 @@ def inspect_turn(turns, clause):
     return ["U" + str(i) for _, i in sorted(hits)]
 
 
-def extend(history, refs, found, found_refs):
+def history_limit(db, who):
+    """Keep the original history window for owners who did not select a larger budget."""
+    import agent_policy
+    policy = agent_policy.read(db, who)
+    return 12_000 if policy.rounds == 4 and policy.task_tokens >= 50_000 else 4_800
+
+
+def extend(history, refs, found, found_refs, *, limit=4800):
     """Append without rebinding any offered target or exceeding the disclosure budget."""
     out, bindings = [], {}
     seen = {}
@@ -42,7 +49,7 @@ def extend(history, refs, found, found_refs):
                 if initial or seen[uid] != rev:
                     raise ValueError("历史修订冲突")
                 continue
-            if len(out) >= 6 or used + len(item["text"]) > 4800:
+            if len(out) >= 6 or used + len(item["text"]) > limit:
                 if initial:
                     raise ValueError("历史上下文超限")
                 continue
@@ -56,7 +63,7 @@ def extend(history, refs, found, found_refs):
     return out, bindings
 
 
-def search(db, who, queue, note, proof, query):
+def search(db, who, queue, note, proof, query, *, limit=4800):
     """Rank against the whole permitted pool, then check the actual safe excerpt."""
     import private_review
 
@@ -67,4 +74,22 @@ def search(db, who, queue, note, proof, query):
         return [], {}
     rows, refs = private_review.related(db, who, queue, note, proof, query=query)
     matched = [r for r in rows if _score(probes, r["title"] + " " + r["text"])]
-    return extend([], {}, matched, {r["ref"]: refs[r["ref"]] for r in matched})
+    # A short anaphoric clause can omit the subject. Expand only within
+    # previously granted peers of the exact same workspace and topic.
+    if proof.get("topic") and len(matched) < 3:
+        broader = _probes(note["body"]) - _probes(proof["topic"])
+        extra, other = private_review.related(db, who, queue, note, proof, query=note["body"])
+        for card in extra:
+            uid, rev = other[card["ref"]]
+            if ((uid, rev) in [refs[x["ref"]] for x in matched]
+                    or not _score(broader, card["title"] + " " + card["text"])):
+                continue
+            if db.execute("""SELECT 1 FROM draft_checks d JOIN notes n ON n.id=d.note
+                    AND n.project=d.project AND n.owner=d.owner WHERE d.project=? AND d.owner=?
+                    AND n.id=? AND n.revision=? AND d.state='approved'
+                    AND json_extract(d.proof,'$.workspace')=? AND json_extract(d.proof,'$.topic')=?""",
+                    (*who, uid, rev, proof["workspace"], proof["topic"])).fetchone():
+                label = f"extra{len(refs)}"
+                refs[label] = uid, rev
+                matched.append(dict(card, ref=label))
+    return extend([], {}, matched, {r["ref"]: refs[r["ref"]] for r in matched}, limit=limit)

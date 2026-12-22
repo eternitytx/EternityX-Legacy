@@ -7,6 +7,7 @@ import json
 import time
 
 import review_loop
+import review_tools
 import review_verify
 import review_clauses
 import agent_ledger
@@ -525,6 +526,7 @@ def related(db, who, queue, note, proof, *, query=None):
         WHERE project=? AND owner=? AND lane='draft' AND state='final'
         AND outcome IN ('merge','supplement')""", who)}
     used = 0
+    history_limit = review_tools.history_limit(db, who)
     for _, r in sorted(hits, key=lambda x: x[0], reverse=True)[:32]:
         if r["id"] in joined or db.execute("""SELECT 1 FROM memory_events WHERE project=? AND owner=?
                 AND note=? AND source='system' AND action='merge'""", (*who, r["id"])).fetchone():
@@ -548,7 +550,7 @@ def related(db, who, queue, note, proof, *, query=None):
         excerpt = item["paragraphs"][0]
         if not review_evidence.safe(dict(title=item["title"], body=excerpt)):
             continue
-        if used + len(excerpt) > 4800:
+        if used + len(excerpt) > history_limit:
             continue
         ref = "R" + str(len(history) + 1)
         refs[ref] = (r["id"], r["revision"])

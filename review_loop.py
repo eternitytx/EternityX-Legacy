@@ -10,6 +10,7 @@ import review_budget
 import review_journal as journal
 import review_planner
 import review_tools
+import review_sources
 
 
 def request(message, steps, rounds):
@@ -29,11 +30,18 @@ def observe(db, who, queue, note, proof, prepared, choice):
         original = draft_review.current(db, who, proof)
         if not original or original["id"] != note["id"]:
             raise PermissionError
-        rows, mapping = review_tools.search(db, who, queue, original, proof, query)
-        data["history"], refs = review_tools.extend(data["history"], refs, rows, mapping)
+        limit = review_tools.history_limit(db, who)
+        rows, mapping = review_tools.search(db, who, queue, original, proof, query, limit=limit)
+        capacity = limit - sum(len(c["text"]) for c in data.get("project_records", []))
+        data["history"], refs = review_tools.extend(data["history"], refs, rows, mapping, limit=capacity)
         result = [key for key, value in refs.items() if value in mapping.values()]
         message = dict(message, brain_schema=json.loads(json.dumps(message["brain_schema"])))
-        message["brain_schema"]["properties"]["target"]["enum"] = ["none", *refs]
+        message["review_bindings"] = dict(message.get("review_bindings", {}))
+        result.extend(review_sources.expand(db, who, queue, original, proof, query, data, message, limit))
+        props = message["brain_schema"]["properties"]
+        props["target"]["enum"] = ["none", *refs]
+        for key in data["claims"]:
+            props["U_" + key]["enum"] = ["U0", *(t["ref"] for t in data["user_context"])]
     elif choice["tool"] == "inspect_turn":
         result = review_tools.inspect_turn(data["user_context"], query)
     elif choice["tool"] != "decide":
@@ -106,7 +114,8 @@ def investigate(queue, who, row, turns, prepared, rounds):
                 prepared, step = agent_cycle.step(req, item, lambda value: review_planner.parse(value, req),
                     dict.fromkeys((*review_planner.TOOLS, "decide"), run), key="tool")
                 steps.append(step)
-                journal.record_step(db, who, job, len(steps), step, actual)
+                journal.record_step(db, who, job, len(steps), step, actual,
+                                    {**prepared[2], **prepared[1].get("review_bindings", {})})
                 review_budget.advance(db, who, job, len(steps), model, request(prepared[1], steps, rounds))
             except agent_ledger.BudgetExceeded:
                 hold(db, row, "budget", actual)

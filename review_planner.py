@@ -9,8 +9,10 @@ _SYSTEM = """你为私人记忆审核规划下一步。只选一个工具、一�
 先找出影响决定的证据缺口。若有 previously_supported，优先调查其余分句。保留已独立成立的部分。
 support 核对直接依据，scope 核对范围、归属和例外，timeline 核对时序，conflict 核对冲突，duplicate 核对重复。
 inspect_turn 在获准的本人原话中定位相关 U 编号。逐条读原话，核对指代和前后文。只有 user 可作本人表达的依据。
-search_history 在已授权的同一身份和项目范围补查记忆，返回 R 编号。history 只供查重和演化对照，
-不得据此推断本人原话或授权。摘要、助手提问、隔离内容、工具匹配本身均不能作证，不得尝试还原隔离内容。
+search_history 同时查同一身份和项目获准的历史记忆 R、项目档案 P 和重新核验的相关对话原话 U。
+先前未采纳的分句涉及旧决定、替代关系、变更、负责人或范围时，优先选 search_history 查找历史依据。
+inspect_turn 只能定位已有原话，不会引入新证据。当前原话不足时应跨来源调查，避免在相同材料上反复核对。
+只有经核验的 U 可用于确认本人表达。R、P 仅用于事实背景、查重、时序和冲突，不能代替本人授权。摘要、助手提问、隔离内容、工具匹配本身均不能作证，不得尝试还原隔离内容。
 初次只见原话索引，先调查。随后结合 steps 中每次返回的编号和对应原文重新评估。空结果不证明相反事实。
 不重复同一工具与分句组合。预算 remaining 表示还能调查几次。仍有可查缺口才继续。
 证据充分、无更多可查依据或次数耗尽时选 decide，focus 和 goal 指向最影响终审的一项，未决问题留给终审逐条补证。"""
@@ -23,6 +25,8 @@ def _available(context, steps, remaining):
         raise ValueError("无效的调查范围")
     sources = {"inspect_turn": {t["ref"] for t in context["user_context"]},
                "search_history": {r["ref"] for r in context.get("history", [])}}
+    sources["search_history"].update(sources["inspect_turn"])
+    sources["search_history"].update(p["ref"] for p in context.get("project_records", []))
     used = set()
     for step in steps:
         if type(step) is not dict or step.keys() != {"tool", "focus", "goal", "result"}:

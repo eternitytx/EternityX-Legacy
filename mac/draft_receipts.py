@@ -27,12 +27,16 @@ def norm(t):
     return " ".join(unicodedata.normalize("NFKC", t).split())
 
 
-def candidates(data, *, include_archived=False):
+def candidates(data, *, include_archived=False, support_ids=()):
     """Only offer original private receipts. Listing an ID never authorizes a read."""
     result, seen = {}, set()
     states = ("draft", "archived") if include_archived else ("draft",)
     for v in data["events"].values():
-        if not isinstance(v, dict) or v.get("status") not in states:
+        if not isinstance(v, dict):
+            continue
+        if v.get("status") not in states and not (
+                v.get("status") == "active" and isinstance(v.get("receipt"), dict)
+                and isinstance(v["receipt"].get("id"), str) and v["receipt"]["id"] in support_ids):
             continue
         receipt, payload = v.get("receipt"), v.get("payload")
         if (not isinstance(receipt, dict) or not isinstance(payload, dict)
@@ -227,7 +231,7 @@ def _local_turn(turn, raw):
 
 
 def collect(ledger, topics, *, wanted_ids=None, home=None, delegated=False,
-            include_archived=False, expected_owner=None):
+            include_archived=False, expected_owner=None, support_only=False):
     """Archive input requires the server's exact, currently authorized selection."""
     data = json.loads(ledger.read_text())
     proofs, contexts = [], {}
@@ -239,8 +243,11 @@ def collect(ledger, topics, *, wanted_ids=None, home=None, delegated=False,
     if include_archived and (delegated is not True or wanted_ids is None):
         raise PermissionError("归档复核需委托授权和明确的来源清单")
     home = (home or Path.home() / ".codex").resolve()
+    if support_only and (not include_archived or expected_owner is None or not wanted_ids or len(wanted_ids) > 16):
+        raise PermissionError("关联原话需要当前委托和限定清单")
     selected, pending = {}, []
-    for uid, v in candidates(data, include_archived=include_archived).items():
+    for uid, v in candidates(data, include_archived=include_archived,
+                             support_ids=wanted_ids if support_only else ()).items():
         if wanted_ids is not None and uid not in wanted_ids:
             continue
         sources = _sources(v)
@@ -311,7 +318,7 @@ def remote(op, batch):
         remote_setup() + "exec ./runtime/bin/python -EsB ./current/draft_review.py " + op,
     ]
     result = subprocess.run(command, check=True, input=json.dumps(batch).encode(), stdout=subprocess.PIPE,
-                            timeout=35 if op == "--wanted" else 60 + 90 * len(batch["proofs"]))
+                            timeout=35 if op == "--wanted" else 60 + 240 * len(batch["proofs"]))
     return json.loads(result.stdout)
 
 
@@ -334,6 +341,15 @@ def deliver(ledger, topics, *, reassess_ids=None):
                               include_archived=delegated, expected_owner=owner)
     if batch["owner"] != owner or not batch["proofs"]:
         return 0
+    if delegated and reply.get("supports_peers") is True and contexts:
+        seeds = [p for p in batch["proofs"] if p["id"] in contexts]
+        permission = remote("--wanted", dict(owner=owner, ids=list(contexts), seeds=seeds))
+        if permission.get("delegated") is True:
+            peers = set(permission.get("peers", []))
+            if peers and len(peers) <= 16:
+                _, support = collect(ledger, topics, wanted_ids=peers, delegated=True,
+                                     include_archived=True, expected_owner=owner, support_only=True)
+                batch["support"] = support
     return remote("--context", dict(batch, contexts=contexts, **flags))["processed"]
 
 

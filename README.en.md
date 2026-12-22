@@ -58,6 +58,16 @@ Issue a separate credential for each client in Studio. Use the same identity and
 
 With project discovery, daily full access and delegated Astra review enabled, Astra reads every authorized private memory in batches. It then compares sources across batches, names projects and updates their timelines, including work without local matches. Astra also groups related deliverables under a parent project. Open Projects to see the evidence for each grouping and each child’s timeline. The dashboard counts top-level projects. Individual records and formal milestones remain separate.
 
+## Verify clients and backups
+
+The [MCP walkthrough](docs/r10-b-harness.md) uses a disposable local fixture to check search, readback, private proposals, revocation on a live connection and read-only access after reconnecting.
+
+Three local interfaces are available to integrators.
+
+- [Incremental intake](adapters/r11_chatgpt.py) starts at the consent checkpoint and accepts one confirmed excerpt at a time. Supply a trusted identity and continuous sequence. No ChatGPT connection or history access is enabled by default.
+- [Encrypted incremental backups](r11_backup.py) support individual runs, retry checks and recovery point inventories. Capacity is checked before writing. Specify the mount point for a mounted target. Scheduling and pruning are separate operations.
+- [Export inspection](portable_impact.py) verifies selected JSON exports against their original digests and counts copies and references without deleting records.
+
 ## Your data
 
 - The default Mac profile is `~/Library/Application Support/Recall Beta`. Docker mounts a persistent volume at `/data`. Memory text is readable in the database. Protect the profile and its [backups](docs/operations.md).

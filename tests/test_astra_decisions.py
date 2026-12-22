@@ -59,14 +59,14 @@ class Delegation(unittest.TestCase):
         self.delegate()
         proof.update(evidence="restricted", context_hash="", supported=False)
         draft_review.tick(self.queue, delivery=(self.who, proof, None))
-        self.assertTrue(decisions.tick(self.queue))
         self.assertFalse(decisions.tick(self.queue))
         self.call.assert_not_called()
-        state = self.store.state(self.admin)
-        self.assertEqual(state["decisions"]["items"][0]["state"], "archived")
-        self.assertEqual(state["notes"][0]["revision"], 2)
         with self.store.db() as db:
-            self.assertEqual(db.execute("SELECT count(*) FROM notes WHERE status='draft'").fetchone()[0], 1)
+            self.assertEqual(db.execute("SELECT count(*) FROM notes WHERE status='draft'").fetchone()[0], 2)
+            self.assertFalse(db.execute("SELECT 1 FROM astra_dispositions").fetchone())
+            status = decisions.review_status(db, self.who, proof["id"])
+            self.assertEqual((status["state"], status["outcome"]), ("failed", "protected"))
+            self.assertFalse(status["retryable"])
 
     def test_learning(self):
         self.delegate()
@@ -110,8 +110,10 @@ class Delegation(unittest.TestCase):
         self.call.side_effect = lambda *a: agent_models.Reply({"decision": "accept"}, USAGE, "other")
         self.assertTrue(decisions.tick(self.queue))
         with self.store.db() as db:
-            self.assertEqual(db.execute("SELECT status FROM learn_events").fetchone()[0], "rejected")
+            self.assertEqual(db.execute("SELECT status FROM learn_events").fetchone()[0], "pending")
             self.assertEqual(db.execute("SELECT status FROM agent_ledger").fetchone()[0], "error")
+            self.assertEqual(db.execute("SELECT state FROM astra_review_log").fetchone()[0], "retry")
+        self.assertFalse(decisions.tick(self.queue))
 
     def test_graph(self):
         self.delegate()
@@ -133,15 +135,22 @@ class Delegation(unittest.TestCase):
         self.delegate()
         proof=self.receipt(body="情境题应分别记录顾客的原话和背景。")
         old=dict(proof,evidence="restricted",context_hash="",supported=False)
-        self.assertTrue(draft_review.tick(self.queue,delivery=(self.who,old,None)))
-        self.assertTrue(decisions.tick(self.queue))
-        with self.store.db() as db:
+        # Construct the pre-upgrade state directly. New local holds cannot archive.
+        with self.store.db(True) as db:
+            self.assertEqual(draft_review.register(db, self.who, self.queue, [old]), 1)
             job=db.execute("SELECT job FROM draft_checks").fetchone()[0]
+            db.execute("UPDATE draft_checks SET state='boundary'")
+            from memory import stamp
+            n=dict(db.execute("SELECT * FROM notes WHERE id=?",(proof["id"],)).fetchone())
+            n.update(status="archived", revision=2, updated=stamp())
+            self.store._write_revision(db, dict(self.admin, client="Recall 本地终审", id=""), n, None)
+            db.execute("INSERT INTO astra_dispositions VALUES(?,?,?,?,?,?,?,?,?)",
+                       (*self.who, "draft", proof["id"], 1, "restricted", "", "", time.time_ns()))
         delivery=(self.who,proof,self.turns)
         self.assertFalse(draft_review.tick(self.queue,delivery=delivery,previous="wrong"))
         self.assertFalse(draft_review.tick(self.queue,delivery=(*delivery[:2],[]),previous=job))
         self.call.assert_not_called()
-        self.call.side_effect=lambda _,m,msg:agent_models.Reply({"decision":"approve","reason":""},USAGE,m.model)
+        self.call.side_effect=lambda _,m,msg:agent_models.Reply({"action":"accept","ground":"explicit","target":"none"},USAGE,m.model)
         self.assertTrue(draft_review.tick(self.queue,delivery=delivery,previous=job))
         self.assertFalse(draft_review.tick(self.queue,delivery=delivery,previous=job))
         self.assertEqual(self.call.call_count,1)

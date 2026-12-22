@@ -1,13 +1,18 @@
 """Owner-delegated final disposition of private drafts and captured suggestions.
 
-No new daemon, transcript storage, model-generated edits or sharing operations.
-Only the selected Recall Astra may vote. Local restrictions always win.
+The delegated model judges memory value. Local policy controls authorization,
+source integrity and disclosure, never rejection by summary format or topic.
 """
 
 import itertools
 import json
 import re
 import time
+import review_journal
+
+
+def review_status(db, who, uid):
+    return review_journal.status(db, who, uid)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS astra_delegation(
@@ -23,7 +28,7 @@ CREATE TRIGGER IF NOT EXISTS astra_decisions_forget AFTER DELETE ON members BEGI
  DELETE FROM astra_delegation WHERE project=OLD.project AND owner=OLD.user;
  DELETE FROM astra_dispositions WHERE project=OLD.project AND owner=OLD.user;
 END;
-"""
+""" + review_journal.SCHEMA
 
 REASONS = {
     "accept": "有依据且值得长期保留",
@@ -35,6 +40,11 @@ REASONS = {
     "unavailable": "审核未取得有效结果，保留原记录",
     "undo": "尊重已撤销的决定",
     "budget": "预算不足，未调用模型",
+    "merge": "合并到已有记忆",
+    "supplement": "补充已有记忆",
+    "replace": "新决定替代旧记忆",
+    "reject": "原始证据不支持该提议",
+    "archive": "保留为历史记录",
 }
 
 
@@ -77,8 +87,18 @@ def _model(db, who, queue):
             pass
 
 
-def _next(db, queue):
-    # Give verified Codex receipts priority over summary-only processing.
+def _learning_job(uid):
+    from memory import digest
+
+    return digest("astra/learning/v1/" + uid)[:32]
+
+
+def _next(db, queue, *, reservation=None):
+    import learn_cycle
+    import learn_store
+    from file_guard import local_scan
+
+    # An original draft without a volatile receipt may wait, never age into an archive.
     for project, owner, token in db.execute("SELECT project,owner,enabled_at FROM astra_delegation"):
         who = project, owner
         if not enabled(db, who):
@@ -92,21 +112,40 @@ def _next(db, queue):
             AND d.project=n.project AND d.owner=n.owner AND n.revision=1
             LEFT JOIN memory_events e ON e.note=n.id AND e.revision=n.revision
             WHERE n.project=? AND n.owner=? AND n.scope='private' AND n.status='draft'
-            AND coalesce(d.state,'') NOT IN ('queued','running')
-            AND (d.note IS NOT NULL OR n.revision>1 OR n.kind<>'decision'
-                 OR datetime(n.created)<=datetime('now','-10 minutes'))
+            AND n.revision=1 AND d.note IS NULL AND e.source='writer'
+            AND NOT EXISTS(SELECT 1 FROM astra_review_log j WHERE j.project=n.project
+                AND j.owner=n.owner AND j.lane='draft' AND j.target=n.id AND j.job<>?)
+            AND NOT EXISTS(SELECT 1 FROM agent_private WHERE note=n.id)
             ORDER BY n.created,n.id LIMIT 1""",
-            who,
+            (*who, reservation or ""),
         ).fetchone()
         if row:
             return who, token, model, "draft", dict(row)
-        row = db.execute(
+        for row in db.execute(
             """SELECT * FROM learn_events WHERE project=? AND owner=? AND status='pending'
-            ORDER BY occurred,id LIMIT 1""",
-            who,
-        ).fetchone()
-        if row:
-            return who, token, model, "learn", dict(row)
+            ORDER BY occurred,id""", who
+        ):
+            if not _allowed(db, who, row["client"]):
+                continue
+            prior = review_journal.last(db, who, row["id"], "learn")
+            if prior:
+                if prior["job"] != reservation and not review_journal.due(db, who, row["id"], 1, "learn"):
+                    continue
+            elif db.execute("""SELECT 1 FROM agent_ledger WHERE project=? AND owner=?
+                    AND job=? AND provider='astra'""", (*who, _learning_job(row["id"]))).fetchone():
+                # Do not re-issue a pre-upgrade charge whose effects are unknown.
+                continue
+            # Existing installations store the candidate in the event row.
+            # Recheck the current pairing and the capture epoch before use.
+            grant = learn_store.active(db, who, row["client"])
+            if (not grant or not learn_store.permitted(db, who, grant, event=row["id"])
+                    or grant["channel"] != row["channel"]):
+                continue
+            with local_scan():
+                item = dict(row)
+                if item["op"] == "repeat" and not learn_cycle._repeated(db, who, item):
+                    continue
+                return who, token, model, "learn", item
 
 
 def _allowed(db, who, client):
@@ -120,20 +159,8 @@ def _allowed(db, who, client):
 
 
 def _safe(row):
-    import automatic
-    import managed_evidence
-    import sharing
-    from memory import secret
-
-    text = row["title"] + " " + row["body"]
-    return (
-        len(text) <= 680
-        and not secret(text)
-        and not re.search(r"身份|权限|授权|人事|合同|转账|凭据|共享给|永久删除|上线批准", text)
-        and not sharing.pending_reason(row["title"], row["body"], row["kind"])
-        and automatic.may_inject(row, None)
-        and managed_evidence.cloud_safe(row, delegated=True)
-    )
+    import review_evidence
+    return review_evidence.safe(row)
 
 
 def _nearby(db, queue, who, row):
@@ -187,56 +214,29 @@ def _prepare(db, queue, task):
 
     who, _, _, lane, row = task
     if lane == "draft":
-        if row["revision"] > 1:
+        # Authenticated Codex receipts are handled by private_review.deliver.
+        # A generic writer cannot turn its own summary into supporting evidence.
+        import dossier
+        if row["revision"] != 1 or row["checked"]:
             return "undo"
-        checked = row["checked"]
-        if checked:
-            return {
-                "manual": "unsupported",
-                "conflict": "conflict",
-                "budget": "budget",
-                "failed": "unavailable",
-                "insufficient": "unsupported",
-            }.get(checked, "restricted")
+        meta = dossier.lookup(db, row["id"], row["revision"])
+        if not meta or not meta.get("evidence"):
+            return "evidence"
+        evidence = meta["evidence"]
         if (
-            not _allowed(db, who, row["device"])
-            or not _safe(row)
+            not _allowed(db, who, row["device"]) or not _safe(row)
+            or meta["certainty"] != "reported" or not _safe(dict(row, body=evidence))
             or managed_evidence.has_brief(db, who, row, draft=True)
-            or db.execute(
-                """SELECT 1 FROM agent_private WHERE note=?
-                    UNION ALL SELECT 1 FROM memory_learning_fence f JOIN memory_events e
-                    ON f.client=e.client AND f.max_seq>=e.seq WHERE e.note=?""",
-                (row["id"],) * 2,
-            ).fetchone()
+            or db.execute("""SELECT 1 FROM agent_private WHERE note=?
+                UNION ALL SELECT 1 FROM memory_learning_fence f JOIN memory_events e
+                ON f.client=e.client AND f.max_seq>=e.seq WHERE e.note=?""", (row["id"],) * 2).fetchone()
         ):
             return "restricted"
-        if db.execute(
-            """SELECT 1 FROM notes WHERE project=? AND (owner=? OR scope='shared')
-                AND status='active' AND (title=? OR body=?)""",
-            (*who, row["title"], row["body"]),
-        ).fetchone():
-            return "conflict"
-        import dossier
-        import review
-
-        origin = "unverified"
-        evidence = ""
-        meta = dossier.lookup(db, row["id"], row["revision"])
-        if meta:
-            actor = {"project": who[0], "user": who[1], "access": "studio", "private": 1}
-            if review.preview(db, actor, row["title"], row["body"], row["kind"], meta, "draft")["matches"]:
-                return "conflict"
-            evidence = meta["evidence"]
-            if (
-                not evidence
-                or meta["certainty"] != "reported"
-                or not _safe(dict(row, body=evidence))
-                or not learn_store.safe(evidence)
-            ):
-                return "restricted"
-            origin = "reported_project"
+        origin = "reported_project"
     else:
         origin, evidence = row["origin"], row["evidence"]
+        if not evidence or origin != "user" and row["op"] != "propose":
+            return "restricted"
         if (
             not _allowed(db, who, row["client"])
             or not learn_store.safe(evidence)
@@ -307,6 +307,9 @@ def _close(db, queue, task, outcome, job="", model=""):
     from memory import stamp
 
     who, _, _, lane, row = task
+    invalid = lane == "learn" and row["origin"] == "assistant" and row["op"] != "propose"
+    if not invalid and (not job or not model or outcome in ("budget", "unavailable", "restricted", "undo")):
+        raise PermissionError("技术失败或无有效模型的本地判断不能终结审核")
     reported = lane == "draft" and dossier.lookup(db, row["id"], row["revision"])
     if (
         outcome == "accept"
@@ -318,8 +321,6 @@ def _close(db, queue, task, outcome, job="", model=""):
     accept = outcome == "accept"
     reason = REASONS[outcome]
     if lane == "draft":
-        if row["checked"] == "manual":
-            model, job = row["reviewer"], row["receipt"]
         note = dict(db.execute("SELECT * FROM notes WHERE id=?", (row["id"],)).fetchone())
         meta = dossier.lookup(db, note["id"], note["revision"])
         note.update(status="active" if accept else "archived", revision=note["revision"] + 1, updated=stamp())
@@ -328,15 +329,18 @@ def _close(db, queue, task, outcome, job="", model=""):
             "user": who[1],
             "access": "studio",
             "private": 1,
-            "client": "Recall Astra 终审" if model else "Recall 本地终审",
+            "client": "Recall Astra 终审",
         }
         queue.store._write_revision(db, actor, note, meta)
     else:
-        item = dict(row, reason=("Astra 终审 · " if model else "本地终审 · ") + reason, failure="")
+        if _next(db, queue, reservation=job) != task:
+            raise PermissionError("终审授权或候选已变化")
+        item = dict(row)
         if accept:
             learn_cycle.apply(db, queue.store, item)
         else:
             item.update(status="rejected")
+        item.update(reason=("Astra 终审 · " if model else "本地终审 · ") + reason, failure="")
         learn_cycle.finish(db, item)
         learn_store.bump(db, who)
     db.execute(
@@ -351,14 +355,18 @@ def _close(db, queue, task, outcome, job="", model=""):
     )
 
 
-def _call(model, message):
+def _call(model, message, *, check=None, trace=None):
     """No writer lock across network I/O. Never log raw evidence or provider errors."""
     import agent_models
 
     start = time.monotonic()
     usage, actual, votes = {}, None, {}
     try:
-        reply = agent_models.complete("astra", model, message)
+        if check:
+            with agent_models.bound_dispatch(check):
+                reply = agent_models.complete("astra", model, message)
+        else:
+            reply = agent_models.complete("astra", model, message)
         usage, actual = reply.usage, reply.actual
         schema = message["brain_schema"]["properties"]
         if (
@@ -369,8 +377,24 @@ def _call(model, message):
         ):
             votes = reply.item
     except agent_models.CallError as exc:
+        if trace is not None:
+            trace["diagnostic"] = exc.code
+            if exc.transport in ("read", "write", "network") or (
+                    isinstance(exc.transport, int) and exc.transport >= 500 and not exc.usage):
+                trace["hold"] = "uncertain"
+            elif exc.code in ("protected", "protected_result"):
+                trace["hold"] = "protected"
+            elif exc.code == "guard_unavailable":
+                trace["hold"] = "revoked"
+            elif exc.code in ("timeout", "unavailable", "auth", "rate") or exc.transport == "connect":
+                trace["hold"] = "unavailable"
+        if (check and exc.code in ("guard_unavailable", "protected", "unavailable")
+                and not exc.usage and exc.actual is None and exc.transport is None):
+            return None
         usage, actual = exc.usage, exc.actual
     except Exception:  # noqa: BLE001 - provider failures must not expose raw responses
+        if trace is not None:
+            trace["hold"] = "uncertain"
         votes = {}
     return votes, usage, actual, int((time.monotonic() - start) * 1000)
 
@@ -386,41 +410,82 @@ def _settle(db, who, job, response):
 
 
 def tick(queue):
+    """Keep legacy learning receipts, without treating a transport failure as a vote."""
     import agent_ledger
+    import agent_models
     import agent_policy
     from memory import new_id
 
     with queue.store.db() as db:
+        db.execute("BEGIN")
         if not _next(db, queue):
             return False
     with queue.store.db(True) as db:
         task = _next(db, queue)
         if not task:
             return False
-        message = _prepare(db, queue, task)
-        if isinstance(message, str):
-            _close(db, queue, task, message)
+        who, _, model, lane, row = task
+        uid = row["id"]
+        job = (_learning_job(uid) if lane == "learn" and not review_journal.last(db, who, uid, lane)
+               else new_id())
+        try:
+            message = _prepare(db, queue, task)
+        except PermissionError:
+            return False
+        if message == "evidence":
+            review_journal.start(db, who, uid, 1, job, waiting=True)
             return True
-        who, _, model, _, _ = task
-        job = new_id()
+        if isinstance(message, str) and lane == "learn" and row["origin"] == "assistant" and row["op"] != "propose":
+            _close(db, queue, task, "restricted")
+            return True
+        review_journal.start(db, who, uid, 1, job, lane=lane,
+                             evidence="" if isinstance(message, str) else review_journal.digest(message))
+        if isinstance(message, str):
+            review_journal.finish(db, job, "protected" if message == "restricted" else "conflict")
+            return True
         try:
             agent_policy.admit(db, who, job, "astra", model.model, message, destination=model)
         except agent_ledger.BudgetExceeded:
-            _close(db, queue, task, "budget")
+            review_journal.finish(db, job, "budget")
             return True
-    response = _call(model, message)
+
+    def current(db):
+        return (_next(db, queue, reservation=job) == task and _prepare(db, queue, task) == message
+                and review_journal.last(db, who, uid, lane)["state"] == "running")
+
+    def check():
+        with queue.store.db() as live:
+            live.execute("BEGIN")
+            if not current(live):
+                raise PermissionError("终审授权或候选已变化")
+
+    trace = {}
+    response = _call(model, message, check=check, trace=trace)
     with queue.store.db(True) as db:
+        if response is None:
+            import managed_evidence
+            managed_evidence.release_unsent(db, who, job, "astra")
+            review_journal.finish(db, job, trace.get("hold", "revoked"))
+            return False
         votes = _settle(db, who, job, response)
-        outcome = votes.get("decision", "unavailable")
-        # A credential rotation, updated target, user decision or new duplicate supersedes this vote.
+        actual = response[2] if response[2] in agent_models.versions(model.model) else ""
+        if not votes:
+            review_journal.finish(db, job, trace.get("hold", "invalid" if actual else "unavailable"), model=actual)
+            return True
+        outcome = votes["decision"]
         db.execute("SAVEPOINT disposition")
         try:
-            if _next(db, queue) == task and _prepare(db, queue, task) == message:
-                _close(db, queue, task, outcome, job, model.model)
+            if not current(db):
+                review_journal.finish(db, job, "revoked", model=actual)
+            else:
+                _close(db, queue, task, outcome, job, actual)
+                ground = {"accept":"explicit", "duplicate":"equivalent", "conflict":"contradicted",
+                          "temporary":"temporary", "unsupported":"unsupported"}[outcome]
+                review_journal.finish(db, job, outcome, model=actual, ground=ground,
+                                      result=dict(revision=2 if lane == "draft" else 1))
         except (PermissionError, ValueError):
             db.execute("ROLLBACK TO disposition")
-            if _next(db, queue) == task:
-                _close(db, queue, task, "conflict", job, model.model)
+            review_journal.finish(db, job, "conflict", model=actual)
         db.execute("RELEASE disposition")
     return True
 

@@ -1,6 +1,8 @@
 """One bounded, explicitly bound network operation. Models have no handles to the store."""
 
 import runtime_config
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass
 import json
 from pathlib import Path
@@ -17,6 +19,7 @@ PATHS = {"flash": ("flash",), "astra": ("astra",), "progressive": PROVIDERS}
 VERSIONS = {"flash": (tools.FLASH,), "astra": (tools.ASTRA,)}
 OUTPUT_LIMIT = {"flash": 1400, "astra": 1500}
 MAX_REPLY = 128 * 1024
+_dispatch_checks = ContextVar("recall_dispatch_checks", default=())
 
 
 class CallError(ValueError):
@@ -30,6 +33,27 @@ class CallError(ValueError):
         # No URLs, response bodies, vendor messages or header values.
         self.transport = transport if transport in ("connect", "read", "write", "network") or (
             type(transport) is int and 100 <= transport < 600) else None
+
+
+def _verify_dispatch():
+    """A transient check must never expose the underlying evidence or credentials."""
+    for check in _dispatch_checks.get():
+        try:
+            if check() is False:
+                raise PermissionError
+        except Exception:
+            raise CallError("guard_unavailable") from None
+
+
+@contextmanager
+def bound_dispatch(check):
+    """Bind the caller's live decision to this request, never a global worker."""
+    token = _dispatch_checks.set((*_dispatch_checks.get(), check))
+    try:
+        _verify_dispatch()
+        yield
+    finally:
+        _dispatch_checks.reset(token)
 
 
 @dataclass(frozen=True)
@@ -315,7 +339,9 @@ def _send(provider, model, make_body, *, timeout=65, review=False):
             trust_env=False,
             headers={"Accept-Encoding": "identity"},
         ) as http:
-            with http.stream("POST", model.url, json=make_body(), headers=headers) as response:
+            body = make_body()
+            _verify_dispatch()
+            with http.stream("POST", model.url, json=body, headers=headers) as response:
                 received = True
                 if response.status_code != 200:
                     code = {401: "auth", 403: "auth", 429: "rate"}.get(

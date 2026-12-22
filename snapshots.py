@@ -29,9 +29,10 @@ TERMINAL = ("ready", "cancelled", "failed", "stale")
 # scheduler must declare how to remove its authority before we export the store.
 # Installed by optional services, never required to reopen a bare Store.
 OPTIONAL_AUTOMATION = (
+    "astra_project_steps", "astra_project_scans", "astra_project_runs",
     "retrieval_consents", "retrieval_experiments", "retrieval_groups", "retrieval_changes",
     "instant_link_pages", "instant_link_access",
-    "astra_dispositions", "astra_delegation", "draft_results", "draft_checks", "draft_access", "sota_review_choice", "managed_model_choices", "astra_daily_books", "astra_daily_access",
+    "astra_review_log", "astra_dispositions", "astra_delegation", "draft_results", "draft_checks", "draft_access", "sota_review_choice", "managed_model_choices", "astra_daily_books", "astra_daily_access",
     "astra_semantic_jobs", "astra_semantic_reviews",
     "astra_daily_runs", "astra_daily_schedule",
     "astra_owner_followups", "astra_owner_requests", "astra_full_jobs", "history_channels",
@@ -62,7 +63,9 @@ def _automation(db, *, clear=False):
             OR lower(name) GLOB 'memory_*' OR lower(name) GLOB 'filing_*' OR lower(name) GLOB 'catalog_*'
             OR lower(name) GLOB 'curator_*' OR lower(name) GLOB 'brain_*' OR lower(name) GLOB 'horizon_*'
             OR lower(name) GLOB 'astra_*' OR (lower(name) GLOB 'retrieval_*' AND lower(name)<>'retrieval_traces')
-            OR lower(name) IN ('history_channels','learn_context_refs','draft_results'))"""
+            OR lower(name) GLOB 'draft_*' OR lower(name) GLOB 'sota_review_*'
+            OR lower(name) GLOB 'instant_link_*'
+            OR lower(name) IN ('history_channels','learn_context_refs'))"""
     ):
         if kind != "table" or name not in AUTOMATION_TABLES:
             raise ValueError("不支持的自动整理快照结构")

@@ -74,8 +74,8 @@ def current(db, who, proof):
         ON e.note=n.id AND e.project=n.project AND e.owner=n.owner AND e.revision=1
         JOIN clients c ON c.id=e.client AND c.project=n.project AND c.user=n.owner
         WHERE n.project=? AND n.owner=? AND n.id=? AND n.idem=? AND n.scope='private'
-        AND n.revision=? AND n.status=? AND n.kind='decision' AND n.related='[]'
-        AND EXISTS(SELECT 1 FROM learn_clients l WHERE l.client=c.id AND l.channel='codex' AND l.enabled=1)
+        AND n.revision=? AND n.status=? AND n.related='[]'
+        AND EXISTS(SELECT 1 FROM learn_clients l WHERE l.client=c.id AND l.project=n.project AND l.owner=n.owner AND l.channel='codex' AND l.enabled=1)
         AND e.source='writer' AND e.status='draft' AND e.scope='private'
         AND c.access='write' AND c.private=1 AND (NOT c.expires OR c.expires>?)
         AND NOT EXISTS(SELECT 1 FROM project_records WHERE note=n.id)""",
@@ -87,6 +87,28 @@ def current(db, who, proof):
         and policy.allows(db, who, "global_cloud", client=row["device"], provider="astra")
     ):
         return row
+
+
+def valid_receipt(proof):
+    """Only allow bounded metadata. Never accept evidence text in a stored proof."""
+    fields = {"id", "event", "digest", "sources", "count", "workspace", "topic",
+              "supported", "at", "date", "context_hash", "evidence"}
+    if not isinstance(proof, dict) or set(proof) != fields:
+        return False
+    try:
+        return bool(
+            re.fullmatch("[a-f0-9]{32}", proof["id"])
+            and all(re.fullmatch("[a-f0-9]{64}", proof[k]) for k in ("event", "digest", "sources"))
+            and re.fullmatch("[a-f0-9]{16}", proof["workspace"])
+            and type(proof["count"]) is int and 1 <= proof["count"] <= 64
+            and type(proof["supported"]) is bool
+            and proof["evidence"] in {"missing", "oversize", "restricted", "verified"}
+            and re.fullmatch("[a-f0-9]{64}" if proof["evidence"] == "verified" else "", proof["context_hash"])
+            and re.fullmatch(r"\d{4}-\d{2}-\d{2}", proof["date"])
+            and len(proof["at"]) <= 40 and datetime.fromisoformat(proof["at"]).tzinfo
+            and re.fullmatch(r"[\w .-]{0,36}", proof["topic"]))
+    except (ValueError, TypeError):
+        return False
 
 
 def register(db, who, queue, proofs):
@@ -103,17 +125,7 @@ def register(db, who, queue, proofs):
             raise ValueError("unexpected receipt field")
         if not current(db, who, proof):
             continue
-        if not (
-            re.fullmatch("[a-f0-9]{16}", proof["workspace"])
-            and re.fullmatch("[a-f0-9]{64}", proof["sources"])
-            and 1 <= proof["count"] <= 64
-            and type(proof.get("supported")) is bool
-            and proof.get("evidence") in {"missing", "oversize", "restricted", "verified"}
-            and re.fullmatch("[a-f0-9]{64}" if proof["evidence"] == "verified" else "", proof["context_hash"])
-            and re.fullmatch(r"\d{4}-\d{2}-\d{2}", proof["date"])
-            and datetime.fromisoformat(proof["at"]).tzinfo
-            and re.fullmatch(r"[\w .-]{0,36}", proof["topic"])
-        ):
+        if not valid_receipt(proof):
             raise ValueError("invalid receipt")
         added += db.execute(
             """INSERT OR IGNORE INTO draft_checks
@@ -427,7 +439,25 @@ def tick(queue, *, delivery=None, previous=None):
 
     # Operator intake claims exactly its own job inside the registration transaction.
     # The regular worker cannot race to consume a receipt without its volatile context.
+    import astra_decisions
+    import private_review
     turns = None
+    if delivery is not None:
+        who, incoming, provided = delivery
+        with queue.store.db() as db:
+            entrusted = astra_decisions.enabled(db, who)
+        if entrusted:
+            if previous is not None:
+                # Legacy explicit reassessment must match the original job and receipt.
+                with queue.store.db(True) as db:
+                    old = db.execute("""SELECT job,proof FROM draft_checks WHERE note=?
+                        AND project=? AND owner=? AND job=?""", (incoming["id"], *who, previous)).fetchone()
+                    if (not old or not private_review.journal.due(db, who, incoming["id"], 2)
+                            or not draft_context.validate(incoming, provided, delegated=True)):
+                        return False
+                    if incoming["id"] not in private_review.enroll(db, who, queue, [incoming["id"]]):
+                        return False
+            return private_review.deliver(queue, who, incoming, provided)
     if delivery is None:
         with queue.store.db() as db:
             if not available(db) or not db.execute(
@@ -450,6 +480,13 @@ def tick(queue, *, delivery=None, previous=None):
         if not row:
             return False
         who = row["project"], row["owner"]
+        if astra_decisions.enabled(db, who):
+            # The worker received only an attestation, never its volatile user turns.
+            # It may request redelivery. It cannot make a summary-only decision.
+            if delivery is not None:
+                raise PermissionError("委托已变化")
+            private_review.claim(db, who, queue, row, None)
+            return True
         state, n, request, reason = assess(db, who, queue, row, turns)
         if state == "duplicate":
             if n["status"] == "archived":
@@ -525,28 +562,47 @@ def tick(queue, *, delivery=None, previous=None):
     return True
 
 
-def wanted(db, who, queue, ids):
-    """Return only still-eligible private draft IDs before fetching any source text."""
+def wanted(db, who, queue, ids, *, enroll=False):
+    """Only the operator may enroll an archive. Receipts can never nominate one."""
+    import astra_decisions
     import daily_full
     import automation_policy as policy
+    import private_review
 
     if not token(db, who) or not daily_full.access(db, who, queue):
         return []
-    rows = db.execute("""SELECT n.id,e.client FROM notes n JOIN memory_events e ON e.note=n.id
-        AND e.revision=n.revision AND e.owner=n.owner AND e.project=n.project
-        WHERE n.project=? AND n.owner=? AND n.status='draft' AND n.scope='private'
-        AND n.kind='decision' AND n.revision=1 AND e.source='writer'
-        AND EXISTS(SELECT 1 FROM clients c JOIN learn_clients l ON l.client=c.id WHERE c.id=e.client
-            AND c.project=n.project AND c.user=n.owner AND c.access='write' AND c.private=1
-            AND (NOT c.expires OR c.expires>?) AND l.channel='codex' AND l.enabled=1)
+    delegated_on = astra_decisions.enabled(db, who)
+    if (enroll or delegated_on) and not delegated(db, who, queue):
+        return []
+    rows = db.execute("""SELECT n.id,n.revision,n.status,e.client
+        FROM notes n JOIN memory_events e ON e.note=n.id
+        AND e.revision=1 AND e.owner=n.owner AND e.project=n.project
+        JOIN members m ON m.project=n.project AND m.user=n.owner
+        WHERE n.project=? AND n.owner=? AND n.scope='private' AND n.related='[]'
+        AND ((n.status='draft' AND n.revision=1) OR (n.status='archived' AND n.revision=2))
+        AND e.source='writer' AND e.status='draft' AND e.scope='private' AND e.action='create'
+        AND EXISTS(SELECT 1 FROM clients c JOIN learn_clients l
+            ON l.client=c.id AND l.project=c.project AND l.owner=c.user
+            WHERE c.id=e.client AND c.project=n.project AND c.user=n.owner
+            AND c.access='write' AND c.private=1 AND (NOT c.expires OR c.expires>?)
+            AND l.channel='codex' AND l.enabled=1)
         AND NOT EXISTS(SELECT 1 FROM memory_revoked WHERE client=e.client)
         AND NOT EXISTS(SELECT 1 FROM memory_learning_fence WHERE client=e.client AND max_seq>=e.seq)
         AND n.id IN (SELECT value FROM json_each(?))
-        AND NOT EXISTS(SELECT 1 FROM draft_checks WHERE note=n.id)
         AND NOT EXISTS(SELECT 1 FROM agent_private WHERE note=n.id)
         AND NOT EXISTS(SELECT 1 FROM project_records WHERE note=n.id)""", (*who,time.time(),json.dumps(ids)))
-    return [uid for uid, client in rows if policy.allows(
-        db, who, "global_cloud", client=client, provider="astra")]
+    found = []
+    for item in rows:
+        if not policy.allows(db, who, "global_cloud", client=item["client"], provider="astra"):
+            continue
+        if delegated_on:
+            if not private_review.eligible(db, who, item, enroll=enroll):
+                continue
+        elif item["status"] != "draft" or db.execute(
+                "SELECT 1 FROM draft_checks WHERE note=?", (item["id"],)).fetchone():
+            continue
+        found.append(item["id"])
+    return found
 
 
 def operator():

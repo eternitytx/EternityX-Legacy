@@ -31,6 +31,30 @@ def safe(row):
             and _safe_field(title + body))
 
 
+# A writer may append a statement that the proposal grants no *change of
+# permissions*. This is not a user instruction. Recognize only a complete
+# non-grant clause with multiple administrative objects, never free text.
+# No such transformation is permitted on the actual user turns.
+_NO_AUTHORITY = re.compile(
+    r"(?<=[。，,；;])\s*(?:不涉及|不代表授权|不构成授权|不授权(?:更改|调整|变更|修改))"
+    r"(?:(?:账号|账户|用户|角色|个人|团队|成员)?(?:身份|权限|角色|访问范围|发布范围))"
+    r"(?:(?:、|与|和|或|及)(?:身份|权限|角色|访问范围|发布范围))*"
+    r"(?:、|与|和|或|及)(?:对外|自动)?共享(?:授权|权限|范围)?(?:调整|变更|修改)?[。.]?\s*$"
+)
+
+
+def summary_safe(note):
+    """Only for a verified, delegated receipt. Never alters the model input."""
+    from agent_tools import local_only
+
+    if safe(note):
+        return True
+    body = note["body"]
+    clean = _NO_AUTHORITY.sub("此提议不授予任何操作权限。", body)
+    return (clean != body and not local_only(body) and not local_only(note["title"] + body)
+            and safe(dict(note, body=clean)))
+
+
 def _project_allowed(db, who, note, topic, turns, archived):
     import managed_evidence
     from ranking import normalize
@@ -89,7 +113,8 @@ def prepare(db, who, queue, row, turns=None):
     except PermissionError:
         return "boundary", n, None, "这条记忆已设为仅本地，不能发送给审核模型。"
     topic = proof["topic"]
-    if not safe(n) or (topic and not _safe_field(topic)):
+    check = summary_safe if delegated and proof.get("evidence") == "verified" else safe
+    if not check(n) or (topic and not _safe_field(topic)):
         return "boundary", n, None, "摘要或主题未通过私人审核的外发检查，原记录保留。"
     if proof.get("evidence") == "restricted":
         return "boundary", n, None, "原始消息含隐私或使用限制，未发送上下文。"

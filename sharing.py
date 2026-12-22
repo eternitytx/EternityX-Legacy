@@ -35,7 +35,11 @@ _IMPORTANT = re.compile(
 
 
 def pending_reason(title, body, kind, record=None):
-    """Guard new external claims. Never rewrite old approvals or infer a new destination."""
+    """Route unverified writer claims to a private draft before any publication.
+
+    This is not a private-review verdict or permission to call a model.
+    A decision needs evidence before activation, regardless of the wording.
+    """
     text = unicodedata.normalize("NFKC", "。".join([title, body, *(record or {}).values()]))
     if _AUDIENCE.search(text):
         return "适用对象有限，请本人核对目标空间后再发布。"
@@ -43,8 +47,10 @@ def pending_reason(title, body, kind, record=None):
         return "人员或来源归属待核实，先保留为私人草稿。"
     if _SUGGESTION.search(text):
         return "这是模型产生的建议或推断，需要本人确认。"
-    if _IMPORTANT.search(text) or (kind == "decision" and not record):
+    if _IMPORTANT.search(text):
         return "涉及身份、权限或重要决定，需要本人确认。"
+    if kind == "decision" and not record:
+        return "先作为私人草稿核对来源和决定依据。"
     return None
 
 

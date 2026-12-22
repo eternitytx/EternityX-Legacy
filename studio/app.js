@@ -3337,26 +3337,46 @@ function deviceGrant({token:key, prompt:guide, config}, live) {
   if (!/^rka_[A-Za-z0-9_-]{44}$/.test(key) || typeof guide !== "string" || !guide ||
       typeof config !== "string" || !config) throw Error();
   popup("保存设备密钥", `<section id="deviceGrant">
-    <p>密钥仅在本次窗口可取。提示词、Markdown 和配置都包含密钥，只交给这台设备上可信的助手，不要发到群聊或提交到仓库。</p>
-    <p class="description">将提示词粘贴给助手，按提示完成接入。设备 JSON 供本地连接脚本读取，不能直接作为 MCP 启动配置。关闭窗口后如需重新获取，请轮换密钥。</p>
+    <p>先下载安装包，再把不含密钥的提示词发给 Codex 或 Hermes。</p>
+    <p class="description">仅在自己的设备上输入密钥。密钥和设备 JSON 只在本窗口提供，不要粘贴到聊天中。关闭前请完成授权。</p>
     <div class="device-tools"><button class="primary" data-copy="prompt">复制提示词</button>
-      <button data-download>下载 Markdown</button></div>
+      <button data-kit>下载安装包</button><button data-download>下载 Markdown</button></div>
     <div class="device-tools"><button data-copy="token">复制密钥</button>
       <button data-copy="config">复制设备 JSON 配置</button></div>
     <small role="status"></small></section>`);
   const box = $("#deviceGrant");
-  box.onclick = e => {
+  box.onclick = async e => {
     if (!live() || !modal.open || !box.isConnected) return;
     const button = e.target.closest("button");
     if (!button) return;
-    if (button.hasAttribute("data-download")) {
+    if (button.hasAttribute("data-kit")) {
+      button.disabled = true;
+      const status = box.querySelector("small");
+      try {
+        const reply = await fetch("/v1/device-kit.zip", {credentials:"omit", redirect:"error",
+          cache:"no-store", headers:{Authorization:"Bearer " + key}});
+        if (!reply.ok || !reply.headers.get("content-type")?.startsWith("application/zip")) throw Error();
+        const blob = await reply.blob();
+        if (!live() || !modal.open || !box.isConnected) return;
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "device-kit.zip";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1500);
+        status.textContent = "安装包已下载。请复制提示词，密钥仅在本机输入。";
+      } catch {
+        status.textContent = "未能下载，请检查服务地址和设备授权。";
+      } finally {
+        button.disabled = false;
+      }
+    } else if (button.hasAttribute("data-download")) {
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([guide],{type:"text/markdown;charset=utf-8"}));
       link.download = "Recall-device.md";
       link.click();
       const url = link.href;
       setTimeout(() => URL.revokeObjectURL(url), 1500);
-      box.querySelector("small").textContent = "请妥善保管下载文件，接入后及时清理。";
+      box.querySelector("small").textContent = "提示词已下载，不含设备密钥。";
     } else {
       const value = {prompt:guide, token:key, config}[button.dataset.copy];
       if (value) copyApi(value, box.querySelector("small"), "已复制，粘贴后请及时覆盖剪贴板。");

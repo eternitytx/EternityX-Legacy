@@ -75,6 +75,11 @@ def install(args, key):
     require(KEY.fullmatch(key) and args.program.strip() and args.channel in ("codex", "hermes", "mcp"))
     require(all(len(v) <= 60 and v.isprintable() for v in (args.program, args.agent)))
     require(not args.cwd or args.channel == "codex")
+    remote = getattr(args, "remote", False)
+    if remote:
+        from mac import remote_mcp
+        require(sys.version_info >= (3, 11) and args.channel in ("codex", "hermes"))
+        require(args.channel != "codex" or args.cwd)
     config = dict(url=url, key=key, channel=args.channel, program=args.program, agent=args.agent)
     with open(os.devnull, "w") as sink, contextlib.redirect_stdout(sink), contextlib.redirect_stderr(sink):
         registration = connect(config)
@@ -112,6 +117,10 @@ def install(args, key):
         profile = dict(url=url, token=token, capture="off", allow_consult=True, learning=bool(proof))
         if proof:
             profile["learning_proof"] = proof
+        if remote:
+            remote_mcp.verify(profile)
+        if (BASE / "file_guard.py").is_file():
+            tx.put(root / "file_guard.py", (BASE / "file_guard.py").read_text())
         if args.channel == "codex":
             directory = Path(os.environ.get("CODEX_HOME") or home / ".codex")
             require(directory.is_absolute() and not directory.is_symlink())
@@ -121,6 +130,8 @@ def install(args, key):
             require(directory.is_dir() and info.st_uid == os.getuid() and not info.st_mode & 0o022)
             host = setup.Changes(directory.resolve())
             codex(tx, host, root, profile, args.cwd)
+            if remote:
+                remote_mcp.codex(host, root / "access.json", url)
         elif args.channel == "hermes":
             profile["learning_identity"] = "hermes_local"
             hermes = root / "hermes"
@@ -128,10 +139,18 @@ def install(args, key):
             tx.mkdir(hermes / "plugins")
             copy_code(tx, BASE / "adapters/recall", hermes / "plugins/recall")
             require((hermes / "plugins/recall/plugin.yaml").is_file())
+            if (root / "file_guard.py").is_file():
+                tx.put(hermes / "plugins/recall/file_guard.py", (root / "file_guard.py").read_text())
+            old = json.loads(tx.get(hermes / "recall.json") or "{}")
             tx.put(hermes / "recall.json", setup.dump(profile), secret=True)
             settings = hermes / "config.yaml"
-            if tx.get(settings) is None:
+            if remote:
+                remote_mcp.hermes(tx, hermes, profile, old)
+            elif tx.get(settings) is None:
                 tx.put(settings, "memory:\n  provider: recall\n")
+        if remote:
+            return dict(transport="streamable_http", channel=args.channel, verified=True,
+                        home=str(host.home if host else hermes), trust_required=args.channel == "codex")
         command = dict(command=sys.executable, args=["-I", "-B", str(script), "--config", str(device)])
         return {"mcpServers": {"recall_" + slot: command}}
     except BaseException:
@@ -148,6 +167,7 @@ def main():
     parser.add_argument("--url", required=True)
     parser.add_argument("--channel", required=True, choices=("codex", "hermes", "mcp"))
     parser.add_argument("--program", required=True)
+    parser.add_argument("--remote", action="store_true", help="配置远程 MCP 与本地自动记忆组件")
     parser.add_argument("--agent", default="")
     parser.add_argument("--cwd", action="append", help="Codex 工作目录，可重复指定")
     args = parser.parse_args()
@@ -157,7 +177,7 @@ def main():
     except (Exception, KeyboardInterrupt, SystemExit):
         print("Recall 安装未完成，请核对连接、身份、目录权限和已有配置。", file=sys.stderr)
         return 1
-    if args.channel == "hermes":
+    if args.channel == "hermes" and not args.remote:
         print("Hermes 请将 HERMES_HOME 指向 device.json 同目录下的 hermes 子目录。", file=sys.stderr)
     if args.channel == "codex":
         print("请在 Codex 中检查并信任新安装的 Recall 钩子。", file=sys.stderr)

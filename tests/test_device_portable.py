@@ -20,9 +20,9 @@ class DevicePortable(unittest.TestCase):
         output = guide(base, key)
         self.assertEqual(json.loads(output["config"]),
                          dict(url=base, key=key, channel="mcp", program="MCP", agent=""))
-        self.assertEqual(output["prompt"].count(key), 1)
-        self.assertIn("GET " + base + "/v1/device-kit.zip", output["prompt"])
-        self.assertIn("stdin", output["prompt"])
+        self.assertNotIn(key, output["prompt"])
+        self.assertIn(base + "/connect.md", output["prompt"])
+        self.assertEqual(len(output["prompt"].splitlines()), 1)
         with self.assertRaises(ValueError):
             guide(base + "/v1", key)
 

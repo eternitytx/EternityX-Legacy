@@ -80,6 +80,27 @@ class DeviceFlow(unittest.TestCase):
             result = run([sys.executable, "device_setup.py", "--url", net.url, "--channel", channel,
                           "--program", channel, "--agent", "Assistant"], root["token"] + "\n")
             launch, = json.loads(result)["mcpServers"].values()
+        work = home / "project"
+        work.mkdir(mode=0o700)
+        for channel in ("codex", "hermes"):
+            args = [sys.executable, "device_setup.py", "--remote", "--url", net.url,
+                    "--channel", channel, "--program", channel, "--agent", "Assistant"]
+            if channel == "codex":
+                args.extend(["--cwd", str(work)])
+            receipt = json.loads(run(args, root["token"] + "\n"))
+            self.assertTrue(receipt["verified"])
+            folder = Path(receipt["home"])
+            if channel == "codex":
+                import tomllib
+                cfg = tomllib.loads((folder / "config.toml").read_text())["mcp_servers"]["recall"]
+                self.assertNotIn("command", cfg)
+                self.assertTrue(Path(cfg["http_headers_helper"]).is_file())
+                self.assertEqual(len(json.loads((folder / "hooks.json").read_text())["hooks"]), 3)
+            else:
+                cfg = json.loads((folder / "config.yaml").read_text())["mcp_servers"]["recall"]
+                self.assertNotIn(root["token"], str(cfg))
+                self.assertEqual(cfg["tools"]["include"], ["recall_capabilities", "recall_propose"])
+            self.assertEqual(cfg["url"], net.url + "/mcp")
         rpc = [
             dict(id=1, method="initialize", params=dict(protocolVersion="2025-06-18",
                  capabilities={}, clientInfo=dict(name="Actual Editor", version="2.5"))),

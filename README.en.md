@@ -39,6 +39,10 @@ To try it, save a private note in Studio with the review scheduled for Thursday.
 
 ## Connect your tools
 
+Download the device kit from Studio and paste the key-free prompt into Codex or Hermes. You can also ask your assistant to read `/connect.md` on your own Recall server. Enter the device key only in a local terminal. Full setup requires Python 3.11 or later.
+
+Codex uses Streamable HTTP at `/mcp` alongside locally reviewed hooks. A new Hermes profile keeps its native memory provider and adds MCP for capability checks and draft proposals. Check existing connections before installing to avoid duplicate profiles.
+
 Issue a separate credential for each client in Studio. Use the same identity and project across devices when you want continuity. Choose read-only access for clients that only need to look things up.
 
 | Client | Integration |

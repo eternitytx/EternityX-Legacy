@@ -11,7 +11,7 @@ import agent_queue
 import device_registry as devices
 import http_api
 import learn_store as records
-from device_guide import guide
+from device_guide import guide, instructions
 
 
 class ListDevices(records.Strict):
@@ -45,11 +45,11 @@ class Connect(records.Strict):
 
 # Never package a directory tree, local credentials or installation state.
 KIT = (
-    "device_setup.py", "mac/codex_setup.py", "adapters/__init__.py",
+    "device_setup.py", "mac/codex_setup.py", "mac/remote_mcp.py", "adapters/__init__.py",
     "adapters/device_mcp.py", "adapters/codex_hook.py",
     *("adapters/recall/" + name for name in (
         "__init__.py", "activity.py", "ask.py", "checkout.py", "client.py", "delivery.py",
-        "evidence.py", "images.py", "learning.py", "project.py", "provider.py",
+        "drafts.py", "draft_context.py", "evidence.py", "images.py", "learning.py", "project.py", "provider.py",
         "turn_consent.py", "plugin.yaml",
     )),
 )
@@ -71,6 +71,11 @@ def mount(app, store, admin, network, port):
     with store.db() as db:
         db.executescript(devices.SCHEMA)
     base = network.web.origin if network and network.web else f"http://127.0.0.1:{port}"
+
+    @app.api_route("/connect.md", methods=["GET", "HEAD"], include_in_schema=False)
+    def connection_guide():
+        return Response(instructions(base), media_type="text/markdown",
+                        headers={"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
 
     @app.post("/v1/studio/devices")
     def manage(p: Annotated[ListDevices | Create | Existing, Body(discriminator="op")],

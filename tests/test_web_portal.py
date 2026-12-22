@@ -141,6 +141,16 @@ class WebTests(unittest.TestCase):
             self.assertEqual(self.post("login", dict(login, password=self.password)).status_code, 401)
         self.assertEqual(self.post("login", {"user": "owner", "password": self.password}).status_code, 200)
 
+    def test_public_connection_guide(self):
+        reply = self.http.get("/connect.md", headers={"X-Forwarded-Proto": "https"})
+        self.assertEqual(reply.status_code, 200)
+        self.assertIn(self.origin + "/mcp", reply.text)
+        self.assertIn("--remote", reply.text)
+        self.assertNotIn("rka_", reply.text)
+        self.assertNotIn("set-cookie", reply.headers)
+        self.assertEqual(self.http.get("/connect.md?test=1").status_code, 404)
+        self.assertEqual(self.http.head("/connect.md").headers["content-length"], str(len(reply.content)))
+
     def test_personal_device_kit(self):
         self.assertEqual(self.post("devices", dict(op="list")).status_code, 401)
         self.login()

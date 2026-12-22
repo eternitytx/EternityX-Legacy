@@ -66,7 +66,7 @@ async function exercise(browser,theme){
     devices=[{id,label:"演示备注",computer:"演示机 <img>",system:"测试系统",hardware:"样例",clients:[
       {id:child,program:"Codex",channel:"codex",agent:"开发助手",version:"3.1"},
       {id:"b".repeat(32),program:"演示工具",channel:"mcp",last_seen:"2026-12-04T01:00:00Z"}]}];
-    return json({id,token,prompt:"接入 "+token,config:JSON.stringify({token}),devices});
+    return json({id,token,prompt:"请按 /connect.md 接入",config:JSON.stringify({token}),devices});
   });
   await page.goto((theme==="a"?"http":"https")+"://studio.invalid/#fixture");
   await navigate(page,"clients");
@@ -114,14 +114,14 @@ async function exercise(browser,theme){
   await l("#addDevice button").click();
   await l("#deviceGrant").waitFor();
   await snap("grant");
-  for(const [name,value] of [["prompt","接入 "+key],["config",JSON.stringify({token:key})],["token",key]]){
+  for(const [name,value] of [["prompt","请按 /connect.md 接入"],["config",JSON.stringify({token:key})],["token",key]]){
     await l('[data-copy="'+name+'"]').click();
     assert.equal(await page.evaluate(()=>window.copied),value);
   }
   const download=page.waitForEvent("download");
   await l("[data-download]").click();
   const file=await download;
-  assert.equal(require("fs").readFileSync(await file.path(),"utf8"),"接入 "+key);
+  assert.equal(require("fs").readFileSync(await file.path(),"utf8"),"请按 /connect.md 接入");
   await file.delete();
   await page.keyboard.press("Escape");
   await l("#deviceGrant").waitFor({state:"detached"});

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 
 def guide(base, token):
-    """Only the issuing owner may receive these values. Both contain the root key."""
+    """Only the issuing owner may receive these values. Only the private JSON contains the root key."""
     if not isinstance(token, str) or not re.fullmatch(r"rka_[A-Za-z0-9_-]{44}", token):
         raise ValueError("设备密钥格式无效")
     if not isinstance(base, str) or not re.fullmatch(
@@ -20,22 +20,27 @@ def guide(base, token):
     except ValueError:
         raise ValueError("需要 HTTPS 服务根地址") from None
     base = base.removesuffix("/")
-    verification = "验证 HTTPS 证书，" if url.scheme == "https" else "此地址仅可在 Recall 服务所在设备本机使用，"
     config = json.dumps(
         dict(url=base, key=token, channel="mcp", program="MCP", agent=""),
         ensure_ascii=False, indent=2,
     )
-    prompt = f"""请在当前设备上为我接入 Recall，完成安装和验证。只使用我在本机授权的客户端。
-
-服务根地址为 {base}
-本设备根密钥为 {token}
-
-这段提示含密钥，仅供本次私密接入。不要复述或记忆密钥，不要把它放入工程、命令行参数、环境变量、历史、日志、截图、工具输出或其他服务。若无法隐蔽传入，请让我在本机无回显输入，切勿把密钥拼入脚本。不要索取管理员权限。
-
-1. 用 python3 创建仅当前账户可访问的临时目录（0700），在进程内以 GET {base}/v1/device-kit.zip 自动下载安装包。请求头使用 Authorization: Bearer 后跟上面的设备根密钥。{verification}拒绝重定向、错误响应和无效 ZIP。用 python3 的 zipfile 检查并解压到该目录，拒绝绝对路径、路径穿越和符号链接。
-2. 在解压目录运行以下命令。使用 Python 3.10 或更高版本。按实际客户端将通道替换成 codex、hermes 或 mcp 中的一项，填写真实程序名称，有明确 Agent 名称时才附加 --agent。不要原样执行占位符。
-python3 device_setup.py --url {base} --channel codex|hermes|mcp --program 名称 [--agent 名称]
-仅通过私密 stdin 将根密钥交给脚本。Codex 可重复加 --cwd 指定本人授权的工作目录，默认 ~/Documents/Recall Projects，按客户端提示信任钩子。Hermes 使用脚本提示的独立 HERMES_HOME，确认已加载 recall 原生记忆插件，不覆盖已有身份或配置。轮换密钥请沿用原通道和程序名。每个客户端单独接入，复用本机安装标识。根密钥只用于下载和 POST /v1/device/connect，后续请求只用脚本保管的派生密钥。设备信息只作展示，不凭设备或程序名推断用户。沿用本人当前空间已开启的功能，尊重已关闭项，不开共享、不扩大权限。通用 MCP 不伪造轮末学习回调。
-3. 只提取脚本输出的无密钥 stdio 配置。先备份原客户端设置，再合并 Recall 条目，保留其他 MCP 服务、钩子和用户自定义项。确认配置指向持久安装位置，不能依赖临时目录。重载客户端，验证 stdio 启动、MCP 初始化和工具列表，不读取或写入私人记忆。失败时撤销本次配置变更，清理临时包，仅报告脱敏结果。
-另附的设备连接 JSON 是通用 MCP 的可选安装输入。仅在手动配置 adapters/device_mcp.py --config 时保存到工程外本人私有文件（0600），保留文件供每次启动使用。它含根密钥，不能直接当作 stdio 配置，也不要重复安装。"""
+    prompt = (f"请按 {base}/connect.md 为当前客户端接入 Recall 远程 MCP，"
+              "保留已有身份和授权，在本人确认的范围内配置自动记忆并验证，密钥只在本机输入。")
     return dict(prompt=prompt, config=config)
+
+
+def instructions(base):
+    """Public, static guidance. Never include a grant, user or workspace."""
+    return f"""# Recall 完整接入
+
+服务地址为 `{base}`，远程 MCP 地址为 `{base}/mcp`。只使用本人确认的域名和设备。回环地址只适用于服务本机。不得将密钥、设备 JSON 或会话内容粘贴到聊天中。
+
+1. 识别当前客户端和当前用户配置。只配置用户指定的客户端。检查是否已有 Recall 连接、Hook 或原生插件。已有接入时保留身份、授权目录、离线队列和其他服务，先备份。已有不同身份或自定义配置时停止覆盖。无需管理员权限。
+2. 新设备请本人登录同一服务的 Studio，在设备管理生成本设备专用密钥，点击“下载安装包”。仅使用这个来源的安装包。也可从本地可信终端通过带设备授权的 GET `{base}/v1/device-kit.zip` 获取，禁止重定向。密钥只允许本人在本机无回显输入，禁止出现在命令行、提示词和日志中。
+3. 在仅本人可读的临时目录核对 ZIP，拒绝绝对路径、路径穿越、重复项及符号链接，核对安装脚本。使用 Python 3.11 以上和下列匹配命令，由本人在独立终端输入设备密钥。未确认自动记忆或工作范围时不要启动完整安装。不要让助手代读密钥或关闭安全检查。
+4. Codex 使用 `python3 device_setup.py --remote --url {base} --channel codex --program Codex --cwd "已获授权的绝对工作目录"`。将占位符换成真实目录，多个目录可重复指定。需要支持 http_headers_helper 的 Codex。让本人核对并信任 Hook，勿代为授信。
+5. Hermes 使用 `python3 device_setup.py --remote --url {base} --channel hermes --program Hermes`。新设备使用输出的独立 HERMES_HOME 启动，不覆盖已有个人配置。原生插件负责自动召回和提炼，MCP 只补充能力查询和私人草稿提议。不要再添加第二份连接。
+6. 刷新客户端后核对 recall_capabilities 的实际身份、读写权限与工具列表，再检查 Hook 信任或原生插件状态。只有获准的隔离环境可以提交合成草稿，禁止以真实私人数据试写。报告生效项及待确认项。未实际验证的自动采集不要声称已启用。
+
+安装失败时先核对本次备份和权限，不要重复签发。卸载时只移除本次连接和对应的本地组件，保留原配置和队列，按需由本人在 Studio 撤销设备。
+"""

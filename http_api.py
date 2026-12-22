@@ -236,7 +236,7 @@ class NetworkAPI:
             return await error(403, "未授权的直连来源")
         path = scope["path"]
         raw = scope.get("raw_path", b"")
-        if self.network.web and (path in web_portal.STATIC or path.startswith("/studio/")):
+        if self.network.web and (path in web_portal.STATIC or path == "/connect.md" or path.startswith("/studio/")):
             return await web_portal.browser(self, scope, receive, send, peer, Headers(scope=scope))
         rule = ALLOWED.get(scope["method"])
         if not rule or not rule.fullmatch(path) or raw != path.encode() or scope.get("root_path", ""):

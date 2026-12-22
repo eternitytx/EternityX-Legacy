@@ -266,6 +266,11 @@ async def browser(gateway, scope, receive, send, peer, headers):
         return await reply(404, "接口不存在")
     if not gateway.budget.take(("web", peer), 2400):
         return await reply(429, "访问频繁，请稍后再试")
+    if path == "/connect.md" and method in ("GET", "HEAD"):
+        from device_guide import instructions
+        data = instructions(access.origin).encode()
+        return await Response(data if method == "GET" else b"", media_type="text/markdown",
+                              headers={**WEB_HEADERS, "Content-Length": str(len(data))})(scope, receive, send)
     if method in ("GET", "HEAD") and (path == "/" or path.startswith("/studio/assets/")):
         html, assets = _release_assets()
         if path == "/":
